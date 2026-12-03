@@ -17,6 +17,12 @@ leave it.
   opens straight away.
 - **Offline and private.** All data is stored only on this device.
 
+## Install
+
+Download the APK from [Releases](https://github.com/puzzle4286-svg/AnkiGate/releases),
+or add `https://github.com/puzzle4286-svg/AnkiGate` to
+[Obtainium](https://github.com/ImranR98/Obtainium) to get updates.
+
 ## Requirements
 
 - Android 8.0 or newer
@@ -60,6 +66,18 @@ leave it.
 ```bash
 flutter build apk --release
 ```
+
+Release builds are signed with the key named in `android/key.properties` (not in the
+repo):
+
+```properties
+storeFile=/path/to/anki_gate.jks
+storePassword=…
+keyAlias=anki_gate
+keyPassword=…
+```
+
+Without that file, release builds use the debug key.
 
 The settings UI is Flutter (`lib/`). The gate itself is native Kotlin
 (`android/app/src/main/kotlin/…`): `GateService.kt` (the Accessibility service),
