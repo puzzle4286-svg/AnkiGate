@@ -209,14 +209,11 @@ class GateService : AccessibilityService() {
     /** e.g. `4 "Easy" cards left`, shown after every answer. */
     private fun progressText(pkg: String): String {
         val left = (prefs.required - prefs.answered).coerceAtLeast(1)
-        val cards = if (left == 1) "card" else "cards"
-        val what = when (prefs.minEase) {
-            4 -> "\"Easy\" "
-            3 -> "\"Good\" or \"Easy\" "
-            2 -> "\"Hard\" or better "
-            else -> ""
-        }
-        return "$left $what$cards left to open ${label(pkg)}"
+        val ratings = if (left == 1) "rating" else "ratings"
+        val name = RATING_NAMES[prefs.minEase] ?: "Easy"
+        // Easy is the top rating, so "or higher" would be meaningless there.
+        val rating = if (prefs.minEase >= 4) name else "$name or higher"
+        return "$left $rating $ratings left to unlock ${label(pkg)}"
     }
 
     private fun label(pkg: String): String = runCatching {
@@ -228,6 +225,7 @@ class GateService : AccessibilityService() {
     }
 
     companion object {
+        private val RATING_NAMES = mapOf(1 to "Again", 2 to "Hard", 3 to "Good", 4 to "Easy")
         private const val TAG = "AnkiGate"
         private const val REDIRECT_COOLDOWN_MS = 700L
         private const val RELOCK_DELAY_MS = 800L
