@@ -20,11 +20,46 @@
               android:name="io.flutter.embedding.android.NormalTheme"
               android:resource="@style/NormalTheme"
               />
+        </activity>
+
+        <!-- Launcher entries, one per app style (Flat, Neon, Grayscale), so the icon follows
+             the style chosen in Settings. Exactly one is enabled (see IconStyle.kt). -->
+        <activity-alias
+            android:name=".LauncherFlat"
+            android:targetActivity=".MainActivity"
+            android:label="AnkiGate"
+            android:icon="@mipmap/ic_launcher"
+            android:enabled="true"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.LAUNCHER"/>
             </intent-filter>
-        </activity>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherNeon"
+            android:targetActivity=".MainActivity"
+            android:label="AnkiGate"
+            android:icon="@mipmap/ic_launcher_neon"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".LauncherGrayscale"
+            android:targetActivity=".MainActivity"
+            android:label="AnkiGate"
+            android:icon="@mipmap/ic_launcher_grayscale"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
 
         <!-- The gate: watches which app is on screen and sends blocked apps to Anki. -->
         <service

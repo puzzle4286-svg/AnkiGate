@@ -12,6 +12,10 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Read the theme before the first frame, so it never flashes the default.
   final settings = await AppSettings.load();
+  // The launcher icon follows the style (Flat, Neon or Grayscale).
+  void syncIcon() => Native.setIconStyle(settings.style.name).catchError((_) {});
+  syncIcon();
+  settings.addListener(syncIcon);
   runApp(AnkiGateApp(settings: settings));
 }
 

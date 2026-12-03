@@ -2,6 +2,8 @@
 <resources>
     <!-- The app's default dark surface (Teal accent), so launch matches the first frame. -->
     <color name="launch_background">#0E1513</color>
-    <!-- App icon background (Teal accent). -->
+    <!-- App icon backgrounds, one per style: Flat (Teal accent), Neon, Grayscale. -->
     <color name="ic_launcher_background">#00897B</color>
+    <color name="ic_launcher_background_neon">#000000</color>
+    <color name="ic_launcher_background_grayscale">#6B6B6B</color>
 </resources>

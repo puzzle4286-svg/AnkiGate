@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AnkiGate icon, Neon style: the Flat icon as glowing lines on black. The glow is a
+     wide, faint copy of each line under it (vector drawables can't blur). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Glow -->
+    <path
+        android:pathData="M45,40 V34 A9,9 0 0 1 63,34 V40"
+        android:strokeColor="#3364FFDA"
+        android:strokeWidth="12"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M41,41.5 H67 A3.5,3.5 0 0 1 70.5,45 V79 A3.5,3.5 0 0 1 67,82.5 H41 A3.5,3.5 0 0 1 37.5,79 V45 A3.5,3.5 0 0 1 41,41.5 Z"
+        android:strokeColor="#3364FFDA"
+        android:strokeWidth="9" />
+    <!-- Shackle -->
+    <path
+        android:pathData="M45,40 V34 A9,9 0 0 1 63,34 V40"
+        android:strokeColor="#64FFDA"
+        android:strokeWidth="5.5"
+        android:strokeLineCap="round" />
+    <!-- Card -->
+    <path
+        android:pathData="M41,41.5 H67 A3.5,3.5 0 0 1 70.5,45 V79 A3.5,3.5 0 0 1 67,82.5 H41 A3.5,3.5 0 0 1 37.5,79 V45 A3.5,3.5 0 0 1 41,41.5 Z"
+        android:strokeColor="#64FFDA"
+        android:strokeWidth="3" />
+    <!-- Front: the word -->
+    <path
+        android:fillColor="#64FFDA"
+        android:pathData="M45.3,47 H62.7 A2.9,2.9 0 0 1 62.7,52.8 H45.3 A2.9,2.9 0 0 1 45.3,47 Z" />
+    <!-- Line between question and answer -->
+    <path
+        android:fillColor="#8064FFDA"
+        android:pathData="M40,59.4 H68 V60.7 H40 Z" />
+    <!-- Back: the answer -->
+    <path
+        android:fillColor="#B364FFDA"
+        android:pathData="M45.3,65.7 H62.7 A1.6,1.6 0 0 1 62.7,68.9 H45.3 A1.6,1.6 0 0 1 45.3,65.7 Z M47.9,72.1 H60.1 A1.6,1.6 0 0 1 60.1,75.3 H47.9 A1.6,1.6 0 0 1 47.9,72.1 Z" />
+</vector>

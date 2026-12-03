@@ -43,6 +43,11 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    "setIconStyle" -> {
+                        IconStyle.request(call.arguments as String)
+                        result.success(null)
+                    }
+
                     "openAccessibilitySettings" -> {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         result.success(null)
@@ -78,6 +83,12 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        // Swap the launcher icon only once AnkiGate is off screen (see IconStyle).
+        IconStyle.applyPending(this)
     }
 
     override fun onRequestPermissionsResult(

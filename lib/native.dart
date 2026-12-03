@@ -17,6 +17,10 @@ class Native {
   static Future<bool> requestAnkiPermission() async =>
       (await _channel.invokeMethod<bool>('requestAnkiPermission')) ?? false;
 
+  /// Switches the launcher icon to the style's version (flat, neon, grayscale). Takes
+  /// effect once the app is in the background.
+  static Future<void> setIconStyle(String style) => _channel.invokeMethod('setIconStyle', style);
+
   static Future<void> openAccessibilitySettings() =>
       _channel.invokeMethod('openAccessibilitySettings');
 
