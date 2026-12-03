@@ -1,0 +1,155 @@
+package io.github.puzzle4286svg.anki_gate
+
+import android.content.ComponentName
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.provider.Settings
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.ByteArrayOutputStream
+import java.util.concurrent.Executors
+
+/** Hosts the Flutter settings UI and answers its questions over a method channel. */
+class MainActivity : FlutterActivity() {
+
+    private val io = Executors.newSingleThreadExecutor()
+    private var pendingPermission: MethodChannel.Result? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        val prefs = GatePrefs(this)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "status" -> result.success(
+                        mapOf(
+                            "serviceEnabled" to isServiceEnabled(),
+                            "ankiInstalled" to AnkiApi.isInstalled(this),
+                            "ankiPermission" to AnkiApi.hasPermission(this),
+                            "unlockedPackage" to prefs.unlockedPkg,
+                        )
+                    )
+
+                    "requestAnkiPermission" -> {
+                        if (AnkiApi.hasPermission(this)) {
+                            result.success(true)
+                        } else {
+                            pendingPermission = result
+                            requestPermissions(arrayOf(AnkiApi.PERMISSION), PERMISSION_REQUEST)
+                        }
+                    }
+
+                    "openAccessibilitySettings" -> {
+                        startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                        result.success(null)
+                    }
+
+                    "decks" -> background(result) {
+                        AnkiApi.decks(this).map {
+                            mapOf("id" to it.id, "name" to it.name, "due" to it.due)
+                        }
+                    }
+
+                    "apps" -> background(result) { launchableApps() }
+
+                    "settings" -> result.success(
+                        mapOf(
+                            "deckId" to prefs.deckId,
+                            "deckName" to prefs.deckName,
+                            "blocked" to prefs.blocked.toList(),
+                            "required" to prefs.required,
+                            "rule" to prefs.rule.name,
+                        )
+                    )
+
+                    "saveSettings" -> {
+                        call.argument<Number>("deckId")?.let { prefs.deckId = it.toLong() }
+                        call.argument<String>("deckName")?.let { prefs.deckName = it }
+                        call.argument<List<String>>("blocked")?.let { prefs.blocked = it.toSet() }
+                        call.argument<Int>("required")?.let { prefs.required = it }
+                        call.argument<String>("rule")?.let { name ->
+                            runCatching { CountRule.valueOf(name) }.getOrNull()?.let { prefs.rule = it }
+                        }
+                        result.success(null)
+                    }
+
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == PERMISSION_REQUEST) {
+            pendingPermission?.success(
+                grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED
+            )
+            pendingPermission = null
+        }
+    }
+
+    private fun isServiceEnabled(): Boolean {
+        val enabled = Settings.Secure.getString(
+            contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val me = ComponentName(this, GateService::class.java)
+        return enabled.split(':').any {
+            ComponentName.unflattenFromString(it) == me
+        }
+    }
+
+    private fun launchableApps(): List<Map<String, Any>> {
+        val pm = packageManager
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val skip = setOf(packageName, AnkiApi.PACKAGE)
+        return pm.queryIntentActivities(intent, 0)
+            .map { it.activityInfo.packageName }
+            .distinct()
+            .filter { it !in skip }
+            .mapNotNull { pkg ->
+                runCatching {
+                    val info = pm.getApplicationInfo(pkg, 0)
+                    mapOf(
+                        "package" to pkg,
+                        "label" to pm.getApplicationLabel(info).toString(),
+                        "icon" to iconPng(pm.getApplicationIcon(info)),
+                    )
+                }.getOrNull()
+            }
+            .sortedBy { (it["label"] as String).lowercase() }
+    }
+
+    private fun iconPng(drawable: android.graphics.drawable.Drawable): ByteArray {
+        val size = 96
+        val bmp = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        return ByteArrayOutputStream().use {
+            bmp.compress(Bitmap.CompressFormat.PNG, 100, it)
+            it.toByteArray()
+        }
+    }
+
+    private fun background(result: MethodChannel.Result, work: () -> Any?) {
+        io.execute {
+            val outcome = runCatching(work)
+            runOnUiThread {
+                outcome.fold(
+                    onSuccess = { result.success(it) },
+                    onFailure = { result.error("failed", it.message, null) },
+                )
+            }
+        }
+    }
+
+    companion object {
+        private const val CHANNEL = "anki_gate/native"
+        private const val PERMISSION_REQUEST = 41
+    }
+}

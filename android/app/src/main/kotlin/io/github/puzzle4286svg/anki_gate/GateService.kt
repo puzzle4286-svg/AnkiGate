@@ -1,0 +1,192 @@
+package io.github.puzzle4286svg.anki_gate
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityWindowInfo
+import android.widget.Toast
+import java.util.concurrent.Executors
+
+/**
+ * The gate.
+ *
+ * Whenever a blocked app is visible on screen (launched, switched to from Recents,
+ * returned to with Back, in split screen...) and it isn't unlocked, it is replaced by
+ * AnkiDroid's reviewer on the chosen deck. Taps on AnkiDroid's answer buttons are
+ * counted; once enough count, the app is unlocked until it leaves the screen.
+ *
+ * If the deck has nothing to study right now, the app is let through.
+ */
+class GateService : AccessibilityService() {
+
+    private val main = Handler(Looper.getMainLooper())
+    private val io = Executors.newSingleThreadExecutor()
+    private lateinit var prefs: GatePrefs
+
+    private var lastRedirect = 0L
+    /** Until this time, an unlocked app that isn't on screen yet keeps its unlock. */
+    private var unlockGraceUntil = 0L
+    private var toast: Toast? = null
+
+    private val recheck = Runnable { evaluate() }
+    private val relock = Runnable { relockIfGone() }
+
+    override fun onServiceConnected() {
+        prefs = GatePrefs(this)
+        evaluate()
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        if (!::prefs.isInitialized) return
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            if (event.packageName == AnkiApi.PACKAGE) onAnkiClick(event)
+            return
+        }
+        evaluate()
+    }
+
+    override fun onInterrupt() {}
+
+    // ---- Seeing what's on screen ------------------------------------------------------
+
+    /** Packages of every app window currently on screen (covers split screen too). */
+    private fun visibleApps(): Set<String> {
+        val out = mutableSetOf<String>()
+        for (w in runCatching { windows }.getOrDefault(emptyList())) {
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            w.root?.packageName?.toString()?.let(out::add)
+        }
+        return out
+    }
+
+    private fun evaluate() {
+        val blocked = prefs.blocked
+        if (blocked.isEmpty() || prefs.deckId == 0L) return
+        val visible = visibleApps()
+
+        val unlocked = prefs.unlockedPkg
+        if (unlocked != null && unlocked !in visible) {
+            main.removeCallbacks(relock)
+            main.postDelayed(relock, RELOCK_DELAY_MS)
+        }
+
+        val target = visible.firstOrNull { it in blocked && it != prefs.unlockedPkg } ?: return
+        gate(target, ankiAlsoVisible = AnkiApi.PACKAGE in visible)
+    }
+
+    private fun relockIfGone() {
+        val unlocked = prefs.unlockedPkg ?: return
+        val now = SystemClock.uptimeMillis()
+        if (now < unlockGraceUntil) {
+            main.postDelayed(relock, unlockGraceUntil - now)
+            return
+        }
+        if (unlocked !in visibleApps()) prefs.unlockedPkg = null
+    }
+
+    // ---- Gating -------------------------------------------------------------------------
+
+    private fun gate(pkg: String, ankiAlsoVisible: Boolean) {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastRedirect < REDIRECT_COOLDOWN_MS) {
+            // Anki is still opening; look again shortly so the app can't slip through.
+            main.removeCallbacks(recheck)
+            main.postDelayed(recheck, REDIRECT_COOLDOWN_MS)
+            return
+        }
+        lastRedirect = now
+
+        if (prefs.gatePkg != pkg) {
+            prefs.gatePkg = pkg
+            prefs.answered = 0
+        }
+
+        // Split screen with Anki on the other side: leave split screen first.
+        if (ankiAlsoVisible) performGlobalAction(GLOBAL_ACTION_HOME)
+
+        val deckId = prefs.deckId
+        runCatching { startActivity(AnkiApi.reviewIntent(deckId)) }
+            .onFailure { say("Could not open AnkiDroid: ${it.message}") }
+        say(progressText(pkg))
+        main.removeCallbacks(recheck)
+        main.postDelayed(recheck, REDIRECT_COOLDOWN_MS + 100)
+
+        // Meanwhile check whether there is anything to study at all.
+        io.execute {
+            val due = AnkiApi.hasCardDueNow(this, deckId)
+            if (!due) main.post {
+                if (prefs.gatePkg == pkg) unlock(pkg, "No cards due. ${label(pkg)} unlocked.")
+            }
+        }
+    }
+
+    // ---- Counting answers -------------------------------------------------------------
+
+    private fun onAnkiClick(event: AccessibilityEvent) {
+        val pkg = prefs.gatePkg ?: return
+        val id = event.source?.viewIdResourceName?.substringAfter(":id/") ?: return
+        val ease = ANSWER_BUTTONS[id] ?: return
+        if (!prefs.rule.counts(ease)) {
+            say("That one doesn't count. ${progressText(pkg)}")
+            return
+        }
+        prefs.answered = prefs.answered + 1
+        if (prefs.answered >= prefs.required) {
+            unlock(pkg, "${label(pkg)} unlocked.")
+        } else {
+            say(progressText(pkg))
+        }
+    }
+
+    private fun unlock(pkg: String, message: String) {
+        prefs.unlockedPkg = pkg
+        prefs.gatePkg = null
+        prefs.answered = 0
+        unlockGraceUntil = SystemClock.uptimeMillis() + UNLOCK_GRACE_MS
+        say(message)
+        packageManager.getLaunchIntentForPackage(pkg)?.let {
+            it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { startActivity(it) }
+        }
+    }
+
+    // ---- Helpers ------------------------------------------------------------------------
+
+    private fun progressText(pkg: String): String {
+        val left = (prefs.required - prefs.answered).coerceAtLeast(1)
+        val what = when (prefs.rule) {
+            CountRule.EASY -> "Easy"
+            CountRule.GOOD_OR_EASY -> "Good or Easy"
+            CountRule.ANY -> "any"
+        }
+        val cards = if (left == 1) "card" else "cards"
+        return "$left more $cards ($what) to open ${label(pkg)}"
+    }
+
+    private fun label(pkg: String): String = runCatching {
+        packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
+
+    private fun say(text: String) {
+        toast?.cancel()
+        toast = Toast.makeText(this, text, Toast.LENGTH_SHORT).also { it.show() }
+    }
+
+    companion object {
+        private const val REDIRECT_COOLDOWN_MS = 700L
+        private const val RELOCK_DELAY_MS = 800L
+        private const val UNLOCK_GRACE_MS = 4000L
+
+        /** AnkiDroid answer button ids -> ease (1 Again, 2 Hard, 3 Good, 4 Easy). */
+        private val ANSWER_BUTTONS = mapOf(
+            // New study screen
+            "again_button" to 1, "hard_button" to 2, "good_button" to 3, "easy_button" to 4,
+            // Legacy study screen
+            "flashcard_layout_ease1" to 1, "flashcard_layout_ease2" to 2,
+            "flashcard_layout_ease3" to 3, "flashcard_layout_ease4" to 4,
+        )
+    }
+}

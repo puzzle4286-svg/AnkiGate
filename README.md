@@ -1,0 +1,65 @@
+# AnkiGate
+
+Block apps until you've answered your Anki cards.
+
+Pick an AnkiDroid deck and the apps to block. Each time you open a blocked app,
+AnkiGate sends you to that deck's study screen instead. The app opens once you've
+answered enough cards (5 Easy answers by default), and it locks again as soon as you
+leave it.
+
+- **No way back in without answering.** The gate reacts every time a blocked app
+  appears on screen: launched, switched to from Recents, reached with Back, or shown
+  in split screen. Your progress is saved, so you can leave Anki and come back.
+- **Real reviews.** Your answers go through AnkiDroid itself, so scheduling, media,
+  type-in answers and card styling all work as normal.
+- **Nothing due, no block.** If the deck has nothing to study right now, the app
+  opens straight away.
+- **Offline and private.** All data is stored only on this device.
+
+## Requirements
+
+- Android 8.0 or newer
+- [AnkiDroid](https://github.com/ankidroid/Anki-Android) 2.17 or newer
+
+## Setup
+
+1. Install the APK and open AnkiGate.
+2. **Allow AnkiDroid access**, so AnkiGate can list your decks and see what's due.
+3. **Turn on blocking.** Go to Accessibility › AnkiGate and turn it on. If the switch
+   is greyed out (apps installed outside the Play Store), go to App info › ⋮ ›
+   *Allow restricted settings* first.
+4. Pick a deck, how many cards unlock an app, which answers count, and the apps to
+   block.
+
+## How it works
+
+- An Accessibility service watches which app windows are on screen. If a blocked app
+  is visible and not unlocked, it opens AnkiDroid's reviewer on your deck.
+- It counts taps on AnkiDroid's answer buttons (Again, Hard, Good, Easy). Answers
+  given by gesture or keyboard shortcut are not counted.
+- It uses AnkiDroid's public ContentProvider API to check whether a card is due.
+- Gate state is saved, so restarting the phone doesn't unlock anything.
+
+## Limitations
+
+- A blocked app is visible for a fraction of a second before AnkiGate switches away
+  from it.
+- Turning off AnkiGate's Accessibility access, force-stopping it, or uninstalling it
+  turns off the block.
+- Notification quick replies and blocked services used through a browser are not
+  blocked.
+- Answers to cards from other decks also count, if you navigate to them in AnkiDroid.
+
+## Building
+
+```bash
+flutter build apk --release
+```
+
+The settings UI is Flutter (`lib/`). The gate itself is native Kotlin
+(`android/app/src/main/kotlin/…`): `GateService.kt` (the Accessibility service),
+`AnkiApi.kt` (AnkiDroid API) and `GatePrefs.kt` (settings and gate state).
+
+## License
+
+MIT

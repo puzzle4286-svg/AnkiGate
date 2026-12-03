@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gate_service_description">Sends the apps you block to your Anki deck until you have answered your cards. AnkiGate only looks at which app is on screen and at taps on AnkiDroid\'s answer buttons. Nothing leaves this device.</string>
+</resources>
