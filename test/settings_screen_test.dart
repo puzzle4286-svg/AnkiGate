@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:anki_gate/app/app_settings.dart';
 import 'package:anki_gate/app/theme.dart';
 import 'package:anki_gate/settings_screen.dart';
@@ -5,6 +7,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('version shown in Settings matches pubspec', () {
+    final line = File('pubspec.yaml').readAsLinesSync().firstWhere((l) => l.startsWith('version:'));
+    expect(appVersion, line.split(':').last.trim().split('+').first);
+  });
+
   Future<void> pump(WidgetTester tester, AppSettings s, Size size) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
