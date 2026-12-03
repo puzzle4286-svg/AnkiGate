@@ -38,6 +38,14 @@ class GatePrefs(ctx: Context) {
         }
         set(v) = p.edit().putInt("minEase", v.coerceIn(1, 4)).remove("rule").apply()
 
+    /**
+     * How long after unlocking an app can be left and reopened without cards. Once it
+     * is over, the app locks when it leaves the screen; 0 locks it as soon as it leaves.
+     */
+    var unlockSeconds: Int
+        get() = p.getInt("unlockSeconds", DEFAULT_UNLOCK_SECONDS)
+        set(v) = p.edit().putInt("unlockSeconds", v.coerceIn(0, MAX_UNLOCK_SECONDS)).apply()
+
     fun counts(ease: Int) = ease >= minEase
 
     // Gate state
@@ -49,8 +57,26 @@ class GatePrefs(ctx: Context) {
     var answered: Int
         get() = p.getInt("answered", 0)
         set(v) = p.edit().putInt("answered", v).commit().let { }
-    /** The app that is unlocked until it leaves the screen. */
+    /** The app that is unlocked: for [unlockSeconds] from [unlockedAt], and while on screen. */
     var unlockedPkg: String?
         get() = p.getString("unlockedPkg", null)
         set(v) = p.edit().putString("unlockedPkg", v).commit().let { }
+    /**
+     * When [unlockedPkg] left the screen, in [android.os.SystemClock.elapsedRealtime]
+     * millis; 0 while it is on screen (or hasn't appeared yet after unlocking).
+     */
+    /** When [unlockedPkg] was unlocked, in elapsedRealtime millis. */
+    var unlockedAt: Long
+        get() = p.getLong("unlockedAt", 0L)
+        set(v) = p.edit().putLong("unlockedAt", v).commit().let { }
+    var unlockedLeftAt: Long
+        get() = p.getLong("unlockedLeftAt", 0L)
+        set(v) = p.edit().putLong("unlockedLeftAt", v).commit().let { }
+
+    companion object {
+        const val DEFAULT_UNLOCK_SECONDS = 5 * 60
+
+        /** 99h 59m 59s, the most the h/m/s picker can show. */
+        const val MAX_UNLOCK_SECONDS = 99 * 3600 + 59 * 60 + 59
+    }
 }

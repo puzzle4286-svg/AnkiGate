@@ -7,4 +7,11 @@ void main() {
     expect(Rating.fromEase(3), Rating.good);
     expect(Rating.fromEase(99), Rating.easy);
   });
+
+  test('unlock period formats as h/m/s', () {
+    expect(formatDuration(0), '0s');
+    expect(formatDuration(45), '45s');
+    expect(formatDuration(3600 + 5 * 60), '1h 5m');
+    expect(formatDuration(maxUnlockSeconds), '99h 59m 59s');
+  });
 }

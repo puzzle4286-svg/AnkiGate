@@ -7,6 +7,7 @@ import 'blocked_apps_screen.dart';
 import 'deck_picker.dart';
 import 'native.dart';
 import 'settings_screen.dart';
+import 'unlock_period_dialog.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -149,7 +150,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final status = _status;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('AnkiGate'),
+        title: Text(
+          'AnkiGate',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.primary,
+            fontWeight: FontWeight.w600,
+            shadows: Neon.textGlow(context, Theme.of(context).colorScheme.primary),
+          ),
+        ),
         actions: [
           IconButton(
             tooltip: 'Settings',
@@ -179,46 +187,123 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ],
                   const SizedBox(height: 24),
-                  const SettingsHeading('Study'),
+                  _deckCard(settings, status),
                   const SizedBox(height: 12),
-                  _studySection(settings, status),
-                  const SizedBox(height: 24),
-                  const SettingsHeading('To unlock'),
-                  const SizedBox(height: 12),
-                  _UnlockCard(
-                    required: settings.required,
-                    minRating: Rating.fromEase(settings.minEase),
-                    onRequired: (v) => _update((s) => s.required = v),
-                    onMinRating: (r) => _update((s) => s.minEase = r.ease),
+                  _ItemCard(
+                    icon: Icons.style_outlined,
+                    title: 'Cards to answer',
+                    trailing: _Stepper(
+                      value: settings.required,
+                      min: 1,
+                      max: 50,
+                      onChanged: (v) => _update((s) => s.required = v),
+                    ),
                   ),
-                  const SizedBox(height: 24),
-                  const SettingsHeading('Apps'),
                   const SizedBox(height: 12),
-                  _BlockedAppsTile(blocked: settings.blocked, apps: _apps, onTap: _openBlockedApps),
+                  _ItemCard(
+                    icon: Icons.star_outline,
+                    title: 'Lowest rating that counts',
+                    below: SegmentedButton<Rating>(
+                      showSelectedIcon: false,
+                      segments: [
+                        for (final r in Rating.values)
+                          ButtonSegment(value: r, label: Text(r.label)),
+                      ],
+                      selected: {Rating.fromEase(settings.minEase)},
+                      onSelectionChanged: (sel) => _update((s) => s.minEase = sel.first.ease),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _ItemCard(
+                    icon: Icons.timer_outlined,
+                    title: 'Unlock period',
+                    trailing: Text(
+                      formatDuration(settings.unlockSeconds),
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                    onTap: () async {
+                      final v = await showDialog<int>(
+                        context: context,
+                        builder: (_) => UnlockPeriodDialog(initialSeconds: settings.unlockSeconds),
+                      );
+                      if (v != null) _update((s) => s.unlockSeconds = v);
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _ItemCard(
+                    icon: Icons.lock_outline,
+                    title: 'Blocked apps',
+                    subtitle: _apps == null
+                        ? 'Loading apps…'
+                        : settings.blocked.isEmpty
+                        ? 'No apps blocked'
+                        : '${settings.blocked.length} '
+                              '${settings.blocked.length == 1 ? 'app' : 'apps'} blocked',
+                    onTap: _apps == null ? null : _openBlockedApps,
+                  ),
                 ],
               ),
       ),
     );
   }
 
-  Widget _studySection(GateSettings settings, GateStatus status) {
-    if (!status.ankiInstalled) return const _Muted('Install AnkiDroid to pick a deck.');
-    if (!status.ankiPermission) return const _Muted('Allow AnkiDroid access to see your decks.');
-    if (_decks.isEmpty) return const _Muted('No decks found in AnkiDroid.');
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        DeckPicker(
-          decks: _decks,
-          selectedId: settings.deckId,
-          onSelected: (d) => _update((s) {
-            s.deckId = d.id;
-            s.deckName = d.name;
-          }),
+  Widget _deckCard(GateSettings settings, GateStatus status) {
+    final deck = _decks.where((d) => d.id == settings.deckId).firstOrNull;
+    final subtitle = !status.ankiInstalled
+        ? 'Install AnkiDroid to pick a deck'
+        : !status.ankiPermission
+        ? 'Allow AnkiDroid access to see your decks'
+        : _decks.isEmpty
+        ? 'No decks found in AnkiDroid'
+        : deck == null
+        ? 'Choose a deck'
+        : '${deck.name.split('::').join(' › ')} · ${deck.due} due';
+    return _ItemCard(
+      icon: Icons.school_outlined,
+      title: 'Deck',
+      subtitle: subtitle,
+      onTap: _decks.isEmpty ? null : _openDeckPicker,
+    );
+  }
+
+  void _openDeckPicker() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheet) => SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Deck', style: Theme.of(sheetContext).textTheme.titleLarge),
+                const SizedBox(height: 16),
+                DeckPicker(
+                  decks: _decks,
+                  selectedId: _settings?.deckId ?? 0,
+                  onSelected: (d) {
+                    _update((s) {
+                      s.deckId = d.id;
+                      s.deckName = d.name;
+                    });
+                    setSheet(() {});
+                  },
+                ),
+                const SizedBox(height: 12),
+                const _Muted(
+                  'Choose "Parent deck" to study a deck together with all its subdecks.',
+                ),
+              ],
+            ),
+          ),
         ),
-        const SizedBox(height: 8),
-        const _Muted('Choose "Parent deck" to study a deck together with all its subdecks.'),
-      ],
+      ),
     );
   }
 }
@@ -234,91 +319,106 @@ class _Header extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final text = Theme.of(context).textTheme;
-    final n = settings.blocked.length;
     final deck = decks.where((d) => d.id == settings.deckId).firstOrNull;
-    final active = status.ready && n > 0 && deck != null;
-    final title = !status.ready
-        ? 'Setup needed'
-        : deck == null
-        ? 'Pick a deck'
-        : n == 0
-        ? 'No apps blocked'
-        : 'Blocking $n ${n == 1 ? 'app' : 'apps'}';
     final rating = Rating.fromEase(settings.minEase);
     final cards = settings.required == 1 ? 'card' : 'cards';
     final which = rating == Rating.again
         ? ''
         : ' rated ${rating.label}${rating == Rating.easy ? '' : '+'}';
+    // Until everything is set up, say what's missing instead of the summary.
+    final summary = !status.ready
+        ? 'Finish the setup below to start blocking apps.'
+        : deck == null
+        ? 'Pick a deck to study from.'
+        : settings.blocked.isEmpty
+        ? 'Choose the apps to block.'
+        : 'Answer ${settings.required} $cards$which from '
+              '${deck.name.split('::').last} each time you open a blocked app.';
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: text.headlineSmall?.copyWith(
-              color: active ? scheme.primary : scheme.onSurface,
-              fontWeight: FontWeight.w500,
-              shadows: active ? Neon.textGlow(context, scheme.primary) : null,
-            ),
-          ),
-          if (active) ...[
-            const SizedBox(height: 4),
-            Text(
-              'Answer ${settings.required} $cards$which from '
-              '${deck.name.split('::').last} each time you open a blocked app.',
-              style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-            ),
-          ],
-        ],
-      ),
+      child: Text(summary, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
     );
   }
 }
 
-class _UnlockCard extends StatelessWidget {
-  const _UnlockCard({
-    required this.required,
-    required this.minRating,
-    required this.onRequired,
-    required this.onMinRating,
+/// One home-screen item: an icon tile, a title and an optional subtitle, with an
+/// optional control on the right or below. Tappable items get a chevron.
+class _ItemCard extends StatelessWidget {
+  const _ItemCard({
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.trailing,
+    this.below,
+    this.onTap,
   });
 
-  final int required;
-  final Rating minRating;
-  final ValueChanged<int> onRequired;
-  final ValueChanged<Rating> onMinRating;
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final Widget? below;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     return Card(
       margin: EdgeInsets.zero,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text('Cards to answer', style: theme.textTheme.titleMedium)),
-                _Stepper(value: required, min: 1, max: 50, onChanged: onRequired),
-              ],
-            ),
-            const SizedBox(height: 16),
-            const Divider(height: 1),
-            const SizedBox(height: 16),
-            Text('Lowest rating that counts', style: theme.textTheme.titleMedium),
-            const SizedBox(height: 12),
-            SegmentedButton<Rating>(
-              showSelectedIcon: false,
-              segments: [
-                for (final r in Rating.values) ButtonSegment(value: r, label: Text(r.label)),
-              ],
-              selected: {minRating},
-              onSelectionChanged: (sel) => onMinRating(sel.first),
-            ),
-          ],
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 48,
+                    height: 48,
+                    decoration: BoxDecoration(
+                      color: scheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      icon,
+                      color: scheme.primary,
+                      shadows: Neon.textGlow(context, scheme.primary),
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: theme.textTheme.titleMedium),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+                  if (onTap != null) ...[
+                    const SizedBox(width: 4),
+                    Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
+                  ],
+                ],
+              ),
+              if (below != null) ...[const SizedBox(height: 16), below!],
+            ],
+          ),
         ),
       ),
     );
@@ -372,63 +472,6 @@ class _Stepper extends StatelessWidget {
             icon: const Icon(Icons.add),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// "Blocked apps / 2 apps blocked" row that opens the app picker.
-class _BlockedAppsTile extends StatelessWidget {
-  const _BlockedAppsTile({required this.blocked, required this.apps, required this.onTap});
-
-  final Set<String> blocked;
-  final List<AppInfo>? apps;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final n = blocked.length;
-    final summary = n == 0 ? 'No apps blocked' : '$n ${n == 1 ? 'app' : 'apps'} blocked';
-    return Card(
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: apps == null ? null : onTap,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: scheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(Icons.lock_outline, color: scheme.primary),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Blocked apps', style: theme.textTheme.titleMedium),
-                    const SizedBox(height: 2),
-                    Text(
-                      apps == null ? 'Loading apps…' : summary,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
-            ],
-          ),
-        ),
       ),
     );
   }

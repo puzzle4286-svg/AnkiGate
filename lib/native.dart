@@ -57,6 +57,7 @@ class Native {
       blocked: Set<String>.from(m['blocked'] as List),
       required: m['required'] as int,
       minEase: (m['minEase'] as num).toInt(),
+      unlockSeconds: (m['unlockSeconds'] as num?)?.toInt() ?? 300,
     );
   }
 
@@ -66,6 +67,7 @@ class Native {
         'blocked': s.blocked.toList(),
         'required': s.required,
         'minEase': s.minEase,
+        'unlockSeconds': s.unlockSeconds,
       });
 }
 
@@ -128,6 +130,7 @@ class GateSettings {
     required this.blocked,
     required this.required,
     required this.minEase,
+    this.unlockSeconds = 300,
   });
 
   int deckId;
@@ -136,4 +139,18 @@ class GateSettings {
   int required;
   /// Lowest rating that counts, as an AnkiDroid ease (1 Again … 4 Easy).
   int minEase;
+
+  /// How long after unlocking an app can be left and reopened without cards, counted
+  /// from the unlock. 0 locks it again as soon as it leaves the screen.
+  int unlockSeconds;
+}
+
+/// The most the unlock period can be: 99h 59m 59s.
+const maxUnlockSeconds = 99 * 3600 + 59 * 60 + 59;
+
+/// e.g. "1h 5m", "30s", "0s".
+String formatDuration(int seconds) {
+  final h = seconds ~/ 3600, m = seconds % 3600 ~/ 60, s = seconds % 60;
+  final parts = [if (h > 0) '${h}h', if (m > 0) '${m}m', if (s > 0) '${s}s'];
+  return parts.isEmpty ? '0s' : parts.join(' ');
 }

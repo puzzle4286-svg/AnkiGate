@@ -5,12 +5,15 @@ Block apps until you've answered your Anki cards.
 Pick an AnkiDroid deck and the apps to block. Each time you open a blocked app,
 AnkiGate sends you to that deck's study screen instead. The app opens once you've
 answered enough cards (5 Easy answers by default; you choose the number and the
-lowest rating that counts), and it locks again as soon as you
-leave it.
+lowest rating that counts). It then stays unlocked for the unlock period (5 minutes
+by default), counted from the moment it unlocks: within it you can leave and reopen
+the app freely; after it, the app locks once you leave it. Set it to 0 to lock the
+app as soon as you leave it.
 
 - **No way back in without answering.** The gate reacts every time a blocked app
   appears on screen: launched, switched to from Recents, reached with Back, or shown
-  in split screen. Your progress is saved, so you can leave Anki and come back.
+  in split screen. Each time you open a blocked app is a fresh attempt: leave Anki
+  before you're done and you start from zero next time.
 - **Real reviews.** Your answers go through AnkiDroid itself, so scheduling, media,
   type-in answers and card styling all work as normal.
 - **Nothing due, no block.** If the deck has nothing to study right now, the app
@@ -35,10 +38,10 @@ or add `https://github.com/puzzle4286-svg/AnkiGate` to
 3. **Turn on blocking.** Go to Accessibility › AnkiGate and turn it on. If the switch
    is greyed out (apps installed outside the Play Store), go to App info › ⋮ ›
    *Allow restricted settings* first.
-4. Pick a deck. If it has subdecks, a second dropdown lets you narrow it down;
+4. Tap **Deck** to pick one. If it has subdecks, a second dropdown lets you narrow it down;
    *Parent deck* (the default) studies the deck with all its subdecks.
-5. Set how many cards unlock an app and the lowest rating that counts (Again, Hard,
-   Good or Easy).
+5. Set how many cards unlock an app, the lowest rating that counts (Again, Hard,
+   Good or Easy) and the **Unlock period** (hours, minutes, seconds).
 6. Open **Blocked apps** to choose the apps. *Select all* skips the phone, settings
    and home screen apps.
 7. Optional: the gear icon opens **Settings** for the look: Light, Dark or Black,

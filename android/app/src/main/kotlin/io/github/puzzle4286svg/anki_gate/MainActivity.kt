@@ -68,6 +68,7 @@ class MainActivity : FlutterActivity() {
                             "blocked" to prefs.blocked.toList(),
                             "required" to prefs.required,
                             "minEase" to prefs.minEase,
+                            "unlockSeconds" to prefs.unlockSeconds,
                         )
                     )
 
@@ -77,6 +78,7 @@ class MainActivity : FlutterActivity() {
                         call.argument<List<String>>("blocked")?.let { prefs.blocked = it.toSet() }
                         call.argument<Int>("required")?.let { prefs.required = it }
                         call.argument<Int>("minEase")?.let { prefs.minEase = it }
+                        call.argument<Int>("unlockSeconds")?.let { prefs.unlockSeconds = it }
                         result.success(null)
                     }
 

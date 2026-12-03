@@ -16,7 +16,13 @@ import java.util.concurrent.Executors
  * Whenever a blocked app is visible on screen (launched, switched to from Recents,
  * returned to with Back, in split screen...) and it isn't unlocked, it is replaced by
  * AnkiDroid's reviewer on the chosen deck. Taps on AnkiDroid's answer buttons are
- * counted; once enough count, the app is unlocked until it leaves the screen.
+ * counted; once enough count, the app is unlocked for the chosen unlock period, counted
+ * from the moment of unlocking. Within it the app can be left and reopened freely; it
+ * is never closed while in use, but once the period is over, leaving it locks it
+ * (0: locked again as soon as it leaves).
+ *
+ * Every time a blocked app is opened is a fresh attempt: answers from an earlier,
+ * abandoned attempt don't carry over.
  *
  * If the deck has nothing to study right now, the app is let through.
  */
@@ -27,12 +33,26 @@ class GateService : AccessibilityService() {
     private lateinit var prefs: GatePrefs
 
     private var lastRedirect = 0L
-    /** Until this time, an unlocked app that isn't on screen yet keeps its unlock. */
-    private var unlockGraceUntil = 0L
+    /**
+     * Right after unlocking, the app takes a moment to come up. Until it has appeared (or
+     * this [SystemClock.elapsedRealtime] time passes), not seeing it doesn't count as
+     * having left.
+     */
+    private var unlockLaunchUntil = 0L
+    private var unlockAppeared = false
     private val banner by lazy { Banner(this) }
 
     private val recheck = Runnable { evaluate() }
-    private val relock = Runnable { relockIfGone() }
+    private val relock = Runnable { evaluate() }
+    private val endAttempt = Runnable {
+        if (AnkiApi.PACKAGE !in visibleApps()) {
+            prefs.gatePkg = null
+            prefs.answered = 0
+        }
+    }
+
+    /** Whether AnkiDroid has come up for the current attempt. */
+    private var ankiAppeared = false
 
     override fun onServiceConnected() {
         prefs = GatePrefs(this)
@@ -72,24 +92,61 @@ class GateService : AccessibilityService() {
         if (blocked.isEmpty() || prefs.deckId == 0L) return
         val visible = visibleApps()
 
-        val unlocked = prefs.unlockedPkg
-        if (unlocked != null && unlocked !in visible) {
-            main.removeCallbacks(relock)
-            main.postDelayed(relock, RELOCK_DELAY_MS)
-        }
+        trackUnlocked(visible)
+        trackAttempt(visible)
 
         val target = visible.firstOrNull { it in blocked && it != prefs.unlockedPkg } ?: return
         gate(target, ankiAlsoVisible = AnkiApi.PACKAGE in visible)
     }
 
-    private fun relockIfGone() {
-        val unlocked = prefs.unlockedPkg ?: return
-        val now = SystemClock.uptimeMillis()
-        if (now < unlockGraceUntil) {
-            main.postDelayed(relock, unlockGraceUntil - now)
+    /**
+     * Keeps the unlocked app unlocked while it is on screen, and locks it once it has been
+     * off screen and the unlock period (counted from unlocking) is over.
+     */
+    private fun trackUnlocked(visible: Set<String>) {
+        val pkg = prefs.unlockedPkg ?: return
+        val now = SystemClock.elapsedRealtime()
+        main.removeCallbacks(relock)
+
+        if (pkg in visible) {
+            unlockAppeared = true
+            if (prefs.unlockedLeftAt != 0L) prefs.unlockedLeftAt = 0L
             return
         }
-        if (unlocked !in visibleApps()) prefs.unlockedPkg = null
+        if (!unlockAppeared && now < unlockLaunchUntil) {
+            main.postDelayed(relock, unlockLaunchUntil - now)
+            return
+        }
+
+        var leftAt = prefs.unlockedLeftAt
+        if (leftAt == 0L) {
+            leftAt = now
+            prefs.unlockedLeftAt = now
+        }
+        // A brief gap in the window list (e.g. during a screen change) isn't leaving, so
+        // the app has to stay gone for a moment before it is locked.
+        val unlockedAt = prefs.unlockedAt
+        val lockAt = maxOf(leftAt + CONFIRM_GONE_MS, unlockedAt + prefs.unlockSeconds * 1000L)
+        // Times in the future mean the phone restarted since: the unlock is over.
+        if (leftAt > now || unlockedAt > now || now >= lockAt) {
+            prefs.unlockedPkg = null
+            prefs.unlockedLeftAt = 0L
+            Log.d(TAG, "$pkg locked again")
+        } else {
+            main.postDelayed(relock, lockAt - now)
+        }
+    }
+
+    /** Leaving AnkiDroid abandons the attempt, so its answers don't count later. */
+    private fun trackAttempt(visible: Set<String>) {
+        if (prefs.gatePkg == null) return
+        if (AnkiApi.PACKAGE in visible) {
+            ankiAppeared = true
+            main.removeCallbacks(endAttempt)
+        } else if (ankiAppeared) {
+            main.removeCallbacks(endAttempt)
+            main.postDelayed(endAttempt, CONFIRM_GONE_MS)
+        }
     }
 
     // ---- Gating -------------------------------------------------------------------------
@@ -104,10 +161,11 @@ class GateService : AccessibilityService() {
         }
         lastRedirect = now
 
-        if (prefs.gatePkg != pkg) {
-            prefs.gatePkg = pkg
-            prefs.answered = 0
-        }
+        // Each time the app is opened is a new attempt, starting from zero.
+        prefs.gatePkg = pkg
+        prefs.answered = 0
+        ankiAppeared = false
+        main.removeCallbacks(endAttempt)
 
         val deckId = prefs.deckId
         val openAnki = {
@@ -194,9 +252,12 @@ class GateService : AccessibilityService() {
 
     private fun unlock(pkg: String, message: String) {
         prefs.unlockedPkg = pkg
+        prefs.unlockedLeftAt = 0L
+        prefs.unlockedAt = SystemClock.elapsedRealtime()
         prefs.gatePkg = null
         prefs.answered = 0
-        unlockGraceUntil = SystemClock.uptimeMillis() + UNLOCK_GRACE_MS
+        unlockAppeared = false
+        unlockLaunchUntil = SystemClock.elapsedRealtime() + UNLOCK_LAUNCH_MS
         say(message)
         packageManager.getLaunchIntentForPackage(pkg)?.let {
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -228,8 +289,8 @@ class GateService : AccessibilityService() {
         private val RATING_NAMES = mapOf(1 to "Again", 2 to "Hard", 3 to "Good", 4 to "Easy")
         private const val TAG = "AnkiGate"
         private const val REDIRECT_COOLDOWN_MS = 700L
-        private const val RELOCK_DELAY_MS = 800L
-        private const val UNLOCK_GRACE_MS = 4000L
+        private const val CONFIRM_GONE_MS = 300L
+        private const val UNLOCK_LAUNCH_MS = 4000L
         private const val SPLIT_EXIT_DELAY_MS = 450L
         private const val LEARN_LABELS_DELAY_MS = 400L
 
