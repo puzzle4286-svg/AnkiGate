@@ -375,15 +375,7 @@ class _BlockedAppsTile extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final n = blocked.length;
-    final names = (apps ?? [])
-        .where((a) => blocked.contains(a.package))
-        .map((a) => a.label)
-        .toList()
-      ..sort();
-    final summary = n == 0
-        ? 'No apps blocked'
-        : '$n ${n == 1 ? 'app' : 'apps'} blocked'
-            '${names.isEmpty ? '' : ' · ${names.join(', ')}'}';
+    final summary = n == 0 ? 'No apps blocked' : '$n ${n == 1 ? 'app' : 'apps'} blocked';
     return Card(
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
