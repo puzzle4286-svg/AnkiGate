@@ -8,7 +8,6 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
-import android.widget.Toast
 import java.util.concurrent.Executors
 
 /**
@@ -30,7 +29,7 @@ class GateService : AccessibilityService() {
     private var lastRedirect = 0L
     /** Until this time, an unlocked app that isn't on screen yet keeps its unlock. */
     private var unlockGraceUntil = 0L
-    private var toast: Toast? = null
+    private val banner by lazy { Banner(this) }
 
     private val recheck = Runnable { evaluate() }
     private val relock = Runnable { relockIfGone() }
@@ -50,6 +49,11 @@ class GateService : AccessibilityService() {
     }
 
     override fun onInterrupt() {}
+
+    override fun onUnbind(intent: Intent?): Boolean {
+        banner.remove()
+        return super.onUnbind(intent)
+    }
 
     // ---- Seeing what's on screen ------------------------------------------------------
 
@@ -218,8 +222,7 @@ class GateService : AccessibilityService() {
     }.getOrDefault(pkg)
 
     private fun say(text: String) {
-        toast?.cancel()
-        toast = Toast.makeText(this, text, Toast.LENGTH_SHORT).also { it.show() }
+        main.post { runCatching { banner.show(text) }.onFailure { Log.w(TAG, "banner", it) } }
     }
 
     companion object {

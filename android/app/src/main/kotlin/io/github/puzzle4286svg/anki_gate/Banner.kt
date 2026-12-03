@@ -1,0 +1,76 @@
+package io.github.puzzle4286svg.anki_gate
+
+import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.TextView
+
+/**
+ * A short message pill near the top of the screen, drawn as an accessibility overlay.
+ *
+ * Used instead of Toasts: Android 13+ hides an app's background Toasts when its
+ * notifications are off, while an accessibility overlay needs no extra permission.
+ * It never takes touches, so it can't get in the way of answering.
+ */
+class Banner(private val service: AccessibilityService) {
+
+    private val main = Handler(Looper.getMainLooper())
+    private val wm = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private var view: TextView? = null
+    private val hide = Runnable { remove() }
+
+    fun show(text: String) {
+        val v = view ?: create().also { view = it }
+        v.text = text
+        main.removeCallbacks(hide)
+        main.postDelayed(hide, SHOW_MS)
+    }
+
+    fun remove() {
+        main.removeCallbacks(hide)
+        view?.let { runCatching { wm.removeView(it) } }
+        view = null
+    }
+
+    private fun create(): TextView {
+        val dp = { v: Float ->
+            TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP, v, service.resources.displayMetrics
+            ).toInt()
+        }
+        val v = TextView(service).apply {
+            setTextColor(0xFFFFFFFF.toInt())
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
+            setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(24f).toFloat()
+                setColor(0xE600796B.toInt()) // teal, slightly see-through
+            }
+            elevation = dp(6f).toFloat()
+        }
+        val params = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            y = dp(112f) // below AnkiDroid's toolbar, clear of the card counts and undo
+        }
+        wm.addView(v, params)
+        return v
+    }
+
+    private companion object {
+        const val SHOW_MS = 2500L
+    }
+}
