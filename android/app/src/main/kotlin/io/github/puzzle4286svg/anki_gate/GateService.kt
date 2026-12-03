@@ -104,12 +104,19 @@ class GateService : AccessibilityService() {
             prefs.answered = 0
         }
 
-        // Split screen with Anki on the other side: leave split screen first.
-        if (ankiAlsoVisible) performGlobalAction(GLOBAL_ACTION_HOME)
-
         val deckId = prefs.deckId
-        runCatching { startActivity(AnkiApi.reviewIntent(deckId)) }
-            .onFailure { say("Could not open AnkiDroid: ${it.message}") }
+        val openAnki = {
+            runCatching { startActivity(AnkiApi.reviewIntent(deckId)) }
+                .onFailure { say("Could not open AnkiDroid: ${it.message}") }
+        }
+        if (ankiAlsoVisible) {
+            // Split screen with Anki on the other side: leave split screen first, and only
+            // then open Anki, or going home would cover it again.
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            main.postDelayed({ openAnki() }, SPLIT_EXIT_DELAY_MS)
+        } else {
+            openAnki()
+        }
         say(progressText(pkg))
         main.removeCallbacks(recheck)
         main.postDelayed(recheck, REDIRECT_COOLDOWN_MS + 100)
@@ -179,6 +186,7 @@ class GateService : AccessibilityService() {
         private const val REDIRECT_COOLDOWN_MS = 700L
         private const val RELOCK_DELAY_MS = 800L
         private const val UNLOCK_GRACE_MS = 4000L
+        private const val SPLIT_EXIT_DELAY_MS = 450L
 
         /** AnkiDroid answer button ids -> ease (1 Again, 2 Hard, 3 Good, 4 Easy). */
         private val ANSWER_BUTTONS = mapOf(
