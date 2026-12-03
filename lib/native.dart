@@ -115,14 +115,6 @@ enum Rating {
 
   static Rating fromEase(int ease) =>
       values.firstWhere((r) => r.ease == ease, orElse: () => easy);
-
-  /// What counts when this is the lowest rating that counts.
-  String get countsText => switch (this) {
-        Rating.again => 'Every answer counts',
-        Rating.hard => 'Hard, Good and Easy count',
-        Rating.good => 'Good and Easy count',
-        Rating.easy => 'Only Easy counts',
-      };
 }
 
 class GateSettings {

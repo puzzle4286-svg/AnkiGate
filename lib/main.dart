@@ -1,35 +1,54 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import 'app/app_settings.dart';
+import 'app/theme.dart';
 import 'blocked_apps_screen.dart';
 import 'deck_picker.dart';
 import 'native.dart';
+import 'settings_screen.dart';
 
-void main() => runApp(const AnkiGateApp());
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Read the theme before the first frame, so it never flashes the default.
+  final settings = await AppSettings.load();
+  runApp(AnkiGateApp(settings: settings));
+}
 
 class AnkiGateApp extends StatelessWidget {
-  const AnkiGateApp({super.key});
+  const AnkiGateApp({super.key, required this.settings});
+
+  final AppSettings settings;
 
   @override
   Widget build(BuildContext context) {
-    const teal = Color(0xFF00897B);
-    ThemeData theme(Brightness b) => ThemeData(
-          colorScheme: ColorScheme.fromSeed(seedColor: teal, brightness: b),
-          useMaterial3: true,
-          visualDensity: VisualDensity.standard,
+    return ListenableBuilder(
+      listenable: settings,
+      builder: (context, _) {
+        final filter = styleFilter(settings.style);
+        return MaterialApp(
+          title: 'AnkiGate',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(settings.appearance, settings.accent, style: settings.style),
+          scrollBehavior: const MaterialScrollBehavior().copyWith(
+            overscroll: false,
+            dragDevices: PointerDeviceKind.values.toSet(),
+          ),
+          builder: filter == null
+              ? null
+              : (context, child) => ColorFiltered(colorFilter: filter, child: child),
+          home: HomeScreen(appSettings: settings),
         );
-    return MaterialApp(
-      title: 'AnkiGate',
-      debugShowCheckedModeBanner: false,
-      theme: theme(Brightness.light),
-      darkTheme: theme(Brightness.dark),
-      themeMode: ThemeMode.dark,
-      home: const HomeScreen(),
+      },
     );
   }
 }
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, required this.appSettings});
+
+  /// Theme choices, edited in Settings.
+  final AppSettings appSettings;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -95,9 +114,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       await action();
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Could not complete that: $e')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('Could not complete that: $e')));
     }
   }
 
@@ -116,12 +135,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  void _openSettings() => Navigator.of(
+    context,
+  ).push(MaterialPageRoute(builder: (_) => SettingsScreen(settings: widget.appSettings)));
+
   @override
   Widget build(BuildContext context) {
     final settings = _settings;
     final status = _status;
     return Scaffold(
+      appBar: AppBar(
+        title: const Text('AnkiGate'),
+        actions: [
+          IconButton(
+            tooltip: 'Settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: _openSettings,
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
       body: SafeArea(
+        top: false,
         child: settings == null || status == null
             ? const Center(child: CircularProgressIndicator())
             : ListView(
@@ -140,11 +175,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ],
                   const SizedBox(height: 24),
-                  const _Heading('Study'),
+                  const SettingsHeading('Study'),
                   const SizedBox(height: 12),
                   _studySection(settings, status),
                   const SizedBox(height: 24),
-                  const _Heading('To unlock'),
+                  const SettingsHeading('To unlock'),
                   const SizedBox(height: 12),
                   _UnlockCard(
                     required: settings.required,
@@ -153,22 +188,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     onMinRating: (r) => _update((s) => s.minEase = r.ease),
                   ),
                   const SizedBox(height: 24),
-                  const _Heading('Apps'),
+                  const SettingsHeading('Apps'),
                   const SizedBox(height: 12),
-                  _BlockedAppsTile(
-                    blocked: settings.blocked,
-                    apps: _apps,
-                    onTap: _openBlockedApps,
-                  ),
-                  const SizedBox(height: 32),
-                  const Divider(),
-                  const ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(Icons.info_outline),
-                    title: Text('AnkiGate'),
-                    subtitle: Text('Version 0.2.0\nAll data is stored only on this device.'),
-                    isThreeLine: true,
-                  ),
+                  _BlockedAppsTile(blocked: settings.blocked, apps: _apps, onTap: _openBlockedApps),
                 ],
               ),
       ),
@@ -214,32 +236,33 @@ class _Header extends StatelessWidget {
     final title = !status.ready
         ? 'Setup needed'
         : deck == null
-            ? 'Pick a deck'
-            : n == 0
-                ? 'No apps blocked'
-                : 'Blocking $n ${n == 1 ? 'app' : 'apps'}';
+        ? 'Pick a deck'
+        : n == 0
+        ? 'No apps blocked'
+        : 'Blocking $n ${n == 1 ? 'app' : 'apps'}';
     final rating = Rating.fromEase(settings.minEase);
     final cards = settings.required == 1 ? 'card' : 'cards';
-    final which = rating == Rating.again ? '' : ' rated ${rating.label}${rating == Rating.easy ? '' : '+'}';
+    final which = rating == Rating.again
+        ? ''
+        : ' rated ${rating.label}${rating == Rating.easy ? '' : '+'}';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 16, 4, 0),
+      padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('AnkiGate', style: text.titleMedium?.copyWith(color: scheme.onSurfaceVariant)),
-          const SizedBox(height: 8),
           Text(
             title,
             style: text.headlineSmall?.copyWith(
               color: active ? scheme.primary : scheme.onSurface,
               fontWeight: FontWeight.w500,
+              shadows: active ? Neon.textGlow(context, scheme.primary) : null,
             ),
           ),
           if (active) ...[
             const SizedBox(height: 4),
             Text(
               'Answer ${settings.required} $cards$which from '
-              '${deck.name.split('::').last} each time you open one.',
+              '${deck.name.split('::').last} each time you open a blocked app.',
               style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
@@ -265,7 +288,6 @@ class _UnlockCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final muted = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return Card(
       margin: EdgeInsets.zero,
       child: Padding(
@@ -275,16 +297,7 @@ class _UnlockCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Cards to answer', style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 2),
-                      Text('Each time you open a blocked app', style: muted),
-                    ],
-                  ),
-                ),
+                Expanded(child: Text('Cards to answer', style: theme.textTheme.titleMedium)),
                 _Stepper(value: required, min: 1, max: 50, onChanged: onRequired),
               ],
             ),
@@ -301,8 +314,6 @@ class _UnlockCard extends StatelessWidget {
               selected: {minRating},
               onSelectionChanged: (sel) => onMinRating(sel.first),
             ),
-            const SizedBox(height: 8),
-            Text(minRating.countsText, style: muted),
           ],
         ),
       ),
@@ -453,7 +464,8 @@ class _SetupCard extends StatelessWidget {
             if (!status.serviceEnabled)
               _SetupRow(
                 title: 'Turn on blocking',
-                detail: 'In Accessibility, open AnkiGate and turn it on. '
+                detail:
+                    'In Accessibility, open AnkiGate and turn it on. '
                     'If it is greyed out: App info › ⋮ › Allow restricted settings.',
                 action: FilledButton(onPressed: onEnableService, child: const Text('Open')),
               ),
@@ -496,30 +508,15 @@ class _SetupRow extends StatelessWidget {
   }
 }
 
-class _Heading extends StatelessWidget {
-  const _Heading(this.text);
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => Text(
-        text,
-        style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-      );
-}
-
 class _Muted extends StatelessWidget {
   const _Muted(this.text);
   final String text;
 
   @override
   Widget build(BuildContext context) => Text(
-        text,
-        style: Theme.of(context)
-            .textTheme
-            .bodySmall
-            ?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-      );
+    text,
+    style: Theme.of(
+      context,
+    ).textTheme.bodySmall?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+  );
 }
