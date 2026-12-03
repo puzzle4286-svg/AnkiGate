@@ -8,7 +8,7 @@
     <!-- Shackle -->
     <path
         android:pathData="M45,41.5 V34 A9,9 0 0 1 63,34 V41.5"
-        android:strokeColor="#EEEEEE"
+        android:strokeColor="#F0F0F0"
         android:strokeWidth="5.5"
         android:strokeLineCap="round" />
     <!-- Card -->
