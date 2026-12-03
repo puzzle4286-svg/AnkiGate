@@ -5,7 +5,7 @@ import 'app/app_settings.dart';
 import 'app/theme.dart';
 
 /// App version shown in About. Keep in step with pubspec.yaml.
-const appVersion = '0.2.1';
+const appVersion = '0.3.0';
 
 /// Theme choices and About.
 class SettingsScreen extends StatelessWidget {

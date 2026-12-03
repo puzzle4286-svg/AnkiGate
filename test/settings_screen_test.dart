@@ -36,7 +36,7 @@ void main() {
     });
   }
 
-  testWidgets('choosing Black, Neon and an accent updates the settings', (tester) async {
+  testWidgets('choosing Black, Neon and Indigo updates the settings', (tester) async {
     final s = AppSettings.defaults();
     await pump(tester, s, const Size(412, 915));
 
@@ -44,15 +44,15 @@ void main() {
     await tester.tap(find.text('Neon'));
     // Closed, Slate (last) isn't shown; opening "Accent" shows the whole palette.
     expect(find.bySemanticsLabel('Slate accent'), findsNothing);
-    await tester.tap(find.bySemanticsLabel('Accent, Teal'));
+    await tester.tap(find.bySemanticsLabel('Accent, Blue'));
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Slate accent'), findsOneWidget);
-    await tester.tap(find.bySemanticsLabel('Blue accent'));
+    await tester.tap(find.bySemanticsLabel('Indigo accent'));
     await tester.pumpAndSettle();
 
     expect(s.appearance, AppearanceMode.black);
     expect(s.style, AppStyle.neon);
-    expect(s.accent, AccentPalette.blue);
+    expect(s.accent, AccentPalette.indigo);
     expect(find.textContaining('no effect with Grayscale'), findsNothing);
 
     await tester.tap(find.text('Grayscale'));

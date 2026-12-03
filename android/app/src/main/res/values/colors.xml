@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The app's default dark surface (Teal accent), so launch matches the first frame. -->
-    <color name="launch_background">#0E1513</color>
+    <!-- The app's default dark surface (Blue accent), so launch matches the first frame. -->
+    <color name="launch_background">#111418</color>
     <!-- App icon backgrounds, one per style: Flat (Blue accent), Neon, Grayscale. -->
     <color name="ic_launcher_background">#1E88E5</color>
     <color name="ic_launcher_background_neon">#000000</color>

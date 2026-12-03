@@ -11,7 +11,7 @@ import 'theme.dart';
 class AppSettings extends ChangeNotifier {
   AppSettings._(this._prefs)
     : _appearance = _read(_prefs, _appearanceKey, AppearanceMode.values, AppearanceMode.dark),
-      _accent = _read(_prefs, _accentKey, AccentPalette.values, AccentPalette.teal),
+      _accent = _read(_prefs, _accentKey, AccentPalette.values, AccentPalette.blue),
       _style = _read(_prefs, _styleKey, AppStyle.values, AppStyle.flat);
 
   static Future<AppSettings> load() async => AppSettings._(await SharedPreferences.getInstance());
@@ -21,7 +21,7 @@ class AppSettings extends ChangeNotifier {
   AppSettings.defaults()
     : _prefs = null,
       _appearance = AppearanceMode.dark,
-      _accent = AccentPalette.teal,
+      _accent = AccentPalette.blue,
       _style = AppStyle.flat;
 
   final SharedPreferences? _prefs;

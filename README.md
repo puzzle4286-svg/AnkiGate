@@ -41,6 +41,8 @@ or add `https://github.com/puzzle4286-svg/AnkiGate` to
    Good or Easy).
 6. Open **Blocked apps** to choose the apps. *Select all* skips the phone, settings
    and home screen apps.
+7. Optional: the gear icon opens **Settings** for the look: Light, Dark or Black,
+   Flat, Neon or Grayscale, and an accent colour. The app icon follows the style.
 
 ## How it works
 
