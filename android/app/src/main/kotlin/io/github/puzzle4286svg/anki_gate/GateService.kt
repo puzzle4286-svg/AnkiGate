@@ -152,7 +152,7 @@ class GateService : AccessibilityService() {
         val pkg = prefs.gatePkg ?: return
         if (ease == null) return
         if (!prefs.rule.counts(ease)) {
-            say("That one doesn't count. ${progressText(pkg)}")
+            say(progressText(pkg))
             return
         }
         prefs.answered = prefs.answered + 1
@@ -206,15 +206,16 @@ class GateService : AccessibilityService() {
 
     // ---- Helpers ------------------------------------------------------------------------
 
+    /** e.g. `4 "Easy" cards left`, shown after every answer. */
     private fun progressText(pkg: String): String {
         val left = (prefs.required - prefs.answered).coerceAtLeast(1)
-        val what = when (prefs.rule) {
-            CountRule.EASY -> "Easy"
-            CountRule.GOOD_OR_EASY -> "Good or Easy"
-            CountRule.ANY -> "any"
-        }
         val cards = if (left == 1) "card" else "cards"
-        return "$left more $cards ($what) to open ${label(pkg)}"
+        val what = when (prefs.rule) {
+            CountRule.EASY -> "\"Easy\" "
+            CountRule.GOOD_OR_EASY -> "\"Good\" or \"Easy\" "
+            CountRule.ANY -> ""
+        }
+        return "$left $what$cards left to open ${label(pkg)}"
     }
 
     private fun label(pkg: String): String = runCatching {
