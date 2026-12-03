@@ -4,7 +4,8 @@ Block apps until you've answered your Anki cards.
 
 Pick an AnkiDroid deck and the apps to block. Each time you open a blocked app,
 AnkiGate sends you to that deck's study screen instead. The app opens once you've
-answered enough cards (5 Easy answers by default), and it locks again as soon as you
+answered enough cards (5 Easy answers by default; you choose the number and the
+lowest rating that counts), and it locks again as soon as you
 leave it.
 
 - **No way back in without answering.** The gate reacts every time a blocked app
@@ -28,8 +29,12 @@ leave it.
 3. **Turn on blocking.** Go to Accessibility › AnkiGate and turn it on. If the switch
    is greyed out (apps installed outside the Play Store), go to App info › ⋮ ›
    *Allow restricted settings* first.
-4. Pick a deck, how many cards unlock an app, which answers count, and the apps to
-   block.
+4. Pick a deck. If it has subdecks, a second dropdown lets you narrow it down;
+   *Parent deck* (the default) studies the deck with all its subdecks.
+5. Set how many cards unlock an app and the lowest rating that counts (Again, Hard,
+   Good or Easy).
+6. Open **Blocked apps** to choose the apps. *Select all* skips the phone, settings
+   and home screen apps.
 
 ## How it works
 

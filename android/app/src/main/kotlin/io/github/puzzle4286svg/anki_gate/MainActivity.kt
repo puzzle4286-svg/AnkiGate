@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.provider.Settings
+import android.telecom.TelecomManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -61,7 +62,7 @@ class MainActivity : FlutterActivity() {
                             "deckName" to prefs.deckName,
                             "blocked" to prefs.blocked.toList(),
                             "required" to prefs.required,
-                            "rule" to prefs.rule.name,
+                            "minEase" to prefs.minEase,
                         )
                     )
 
@@ -70,9 +71,7 @@ class MainActivity : FlutterActivity() {
                         call.argument<String>("deckName")?.let { prefs.deckName = it }
                         call.argument<List<String>>("blocked")?.let { prefs.blocked = it.toSet() }
                         call.argument<Int>("required")?.let { prefs.required = it }
-                        call.argument<String>("rule")?.let { name ->
-                            runCatching { CountRule.valueOf(name) }.getOrNull()?.let { prefs.rule = it }
-                        }
+                        call.argument<Int>("minEase")?.let { prefs.minEase = it }
                         result.success(null)
                     }
 
@@ -107,6 +106,7 @@ class MainActivity : FlutterActivity() {
         val pm = packageManager
         val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
         val skip = setOf(packageName, AnkiApi.PACKAGE)
+        val essential = essentialApps()
         return pm.queryIntentActivities(intent, 0)
             .map { it.activityInfo.packageName }
             .distinct()
@@ -118,10 +118,23 @@ class MainActivity : FlutterActivity() {
                         "package" to pkg,
                         "label" to pm.getApplicationLabel(info).toString(),
                         "icon" to iconPng(pm.getApplicationIcon(info)),
+                        "essential" to (pkg in essential),
                     )
                 }.getOrNull()
             }
             .sortedBy { (it["label"] as String).lowercase() }
+    }
+
+    /** Apps "Select all" leaves alone: phone, settings and the home screen. */
+    private fun essentialApps(): Set<String> {
+        val out = mutableSetOf("com.android.settings")
+        runCatching {
+            (getSystemService(TELECOM_SERVICE) as TelecomManager).defaultDialerPackage
+        }.getOrNull()?.let(out::add)
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)
+            ?.activityInfo?.packageName?.let(out::add)
+        return out
     }
 
     private fun iconPng(drawable: android.graphics.drawable.Drawable): ByteArray {

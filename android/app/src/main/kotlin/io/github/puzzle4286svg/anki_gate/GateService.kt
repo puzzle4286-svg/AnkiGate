@@ -151,7 +151,7 @@ class GateService : AccessibilityService() {
         Log.d(TAG, "AnkiDroid tap: ${event.className} ${event.text} -> ease=$ease")
         val pkg = prefs.gatePkg ?: return
         if (ease == null) return
-        if (!prefs.rule.counts(ease)) {
+        if (!prefs.counts(ease)) {
             say(progressText(pkg))
             return
         }
@@ -210,10 +210,11 @@ class GateService : AccessibilityService() {
     private fun progressText(pkg: String): String {
         val left = (prefs.required - prefs.answered).coerceAtLeast(1)
         val cards = if (left == 1) "card" else "cards"
-        val what = when (prefs.rule) {
-            CountRule.EASY -> "\"Easy\" "
-            CountRule.GOOD_OR_EASY -> "\"Good\" or \"Easy\" "
-            CountRule.ANY -> ""
+        val what = when (prefs.minEase) {
+            4 -> "\"Easy\" "
+            3 -> "\"Good\" or \"Easy\" "
+            2 -> "\"Hard\" or better "
+            else -> ""
         }
         return "$left $what$cards left to open ${label(pkg)}"
     }

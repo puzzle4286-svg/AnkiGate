@@ -40,6 +40,7 @@ class Native {
         package: m['package'] as String,
         label: m['label'] as String,
         icon: m['icon'] as Uint8List,
+        essential: m['essential'] as bool? ?? false,
       );
     }).toList();
   }
@@ -51,7 +52,7 @@ class Native {
       deckName: m['deckName'] as String,
       blocked: Set<String>.from(m['blocked'] as List),
       required: m['required'] as int,
-      rule: CountRule.fromNative(m['rule'] as String),
+      minEase: (m['minEase'] as num).toInt(),
     );
   }
 
@@ -60,7 +61,7 @@ class Native {
         'deckName': s.deckName,
         'blocked': s.blocked.toList(),
         'required': s.required,
-        'rule': s.rule.nativeName,
+        'minEase': s.minEase,
       });
 }
 
@@ -86,24 +87,42 @@ class Deck {
 }
 
 class AppInfo {
-  const AppInfo({required this.package, required this.label, required this.icon});
+  const AppInfo({
+    required this.package,
+    required this.label,
+    required this.icon,
+    this.essential = false,
+  });
+
   final String package;
   final String label;
   final Uint8List icon;
+
+  /// Phone, settings or the home screen: "Select all" leaves these alone.
+  final bool essential;
 }
 
-/// Names match the Kotlin enum in GatePrefs.kt.
-enum CountRule {
-  easy('EASY', 'Easy'),
-  goodOrEasy('GOOD_OR_EASY', 'Good or Easy'),
-  any('ANY', 'Any');
+/// AnkiDroid's answer ratings (the "ease"), lowest first.
+enum Rating {
+  again(1, 'Again'),
+  hard(2, 'Hard'),
+  good(3, 'Good'),
+  easy(4, 'Easy');
 
-  const CountRule(this.nativeName, this.label);
-  final String nativeName;
+  const Rating(this.ease, this.label);
+  final int ease;
   final String label;
 
-  static CountRule fromNative(String name) =>
-      values.firstWhere((r) => r.nativeName == name, orElse: () => easy);
+  static Rating fromEase(int ease) =>
+      values.firstWhere((r) => r.ease == ease, orElse: () => easy);
+
+  /// What counts when this is the lowest rating that counts.
+  String get countsText => switch (this) {
+        Rating.again => 'Every answer counts',
+        Rating.hard => 'Hard, Good and Easy count',
+        Rating.good => 'Good and Easy count',
+        Rating.easy => 'Only Easy counts',
+      };
 }
 
 class GateSettings {
@@ -112,12 +131,13 @@ class GateSettings {
     required this.deckName,
     required this.blocked,
     required this.required,
-    required this.rule,
+    required this.minEase,
   });
 
   int deckId;
   String deckName;
   Set<String> blocked;
   int required;
-  CountRule rule;
+  /// Lowest rating that counts, as an AnkiDroid ease (1 Again … 4 Easy).
+  int minEase;
 }
