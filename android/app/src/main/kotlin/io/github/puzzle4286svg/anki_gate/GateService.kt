@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Toast
@@ -132,10 +133,20 @@ class GateService : AccessibilityService() {
 
     // ---- Counting answers -------------------------------------------------------------
 
+    /**
+     * Answer-button label (first line, lower case) -> ease. Starts with English and is
+     * refreshed from AnkiDroid's own buttons, so other app languages work too.
+     */
+    private val labelEase = mutableMapOf("again" to 1, "hard" to 2, "good" to 3, "easy" to 4)
+
     private fun onAnkiClick(event: AccessibilityEvent) {
+        // After any tap (e.g. Show answer), learn the labels of the answer buttons.
+        main.postDelayed({ learnAnswerLabels() }, LEARN_LABELS_DELAY_MS)
+
+        val ease = easeOf(event)
+        Log.d(TAG, "AnkiDroid tap: ${event.className} ${event.text} -> ease=$ease")
         val pkg = prefs.gatePkg ?: return
-        val id = event.source?.viewIdResourceName?.substringAfter(":id/") ?: return
-        val ease = ANSWER_BUTTONS[id] ?: return
+        if (ease == null) return
         if (!prefs.rule.counts(ease)) {
             say("That one doesn't count. ${progressText(pkg)}")
             return
@@ -145,6 +156,35 @@ class GateService : AccessibilityService() {
             unlock(pkg, "${label(pkg)} unlocked.")
         } else {
             say(progressText(pkg))
+        }
+    }
+
+    /**
+     * Which answer a tap was, or null if it wasn't an answer button.
+     *
+     * The tapped button is usually gone by the time we see the event (Anki moves on to the
+     * next card), so its view id often can't be read. The event still carries the
+     * button's class and label, which is what we match on.
+     */
+    private fun easeOf(event: AccessibilityEvent): Int? {
+        val id = runCatching { event.source?.viewIdResourceName }.getOrNull()
+            ?.substringAfter(":id/")
+        if (id != null) return ANSWER_BUTTONS[id]
+        if (event.className?.toString()?.endsWith("Button") != true) return null
+        val label = event.text.firstOrNull()?.toString()?.lineSequence()?.firstOrNull()
+            ?.trim()?.lowercase() ?: return null
+        return labelEase[label]
+    }
+
+    private fun learnAnswerLabels() {
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        if (root.packageName != AnkiApi.PACKAGE) return
+        for ((id, ease) in ANSWER_BUTTONS) {
+            for (node in root.findAccessibilityNodeInfosByViewId("${AnkiApi.PACKAGE}:id/$id")) {
+                val label = node.text?.toString()?.lineSequence()?.firstOrNull()
+                    ?.trim()?.lowercase()
+                if (!label.isNullOrEmpty()) labelEase[label] = ease
+            }
         }
     }
 
@@ -183,10 +223,12 @@ class GateService : AccessibilityService() {
     }
 
     companion object {
+        private const val TAG = "AnkiGate"
         private const val REDIRECT_COOLDOWN_MS = 700L
         private const val RELOCK_DELAY_MS = 800L
         private const val UNLOCK_GRACE_MS = 4000L
         private const val SPLIT_EXIT_DELAY_MS = 450L
+        private const val LEARN_LABELS_DELAY_MS = 400L
 
         /** AnkiDroid answer button ids -> ease (1 Again, 2 Hard, 3 Good, 4 Easy). */
         private val ANSWER_BUTTONS = mapOf(
