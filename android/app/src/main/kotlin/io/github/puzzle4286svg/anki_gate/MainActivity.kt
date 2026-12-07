@@ -30,7 +30,6 @@ class MainActivity : FlutterActivity() {
                             "serviceEnabled" to isServiceEnabled(),
                             "ankiInstalled" to AnkiApi.isInstalled(this),
                             "ankiPermission" to AnkiApi.hasPermission(this),
-                            "unlockedPackage" to prefs.unlockedPkg,
                         )
                     )
 

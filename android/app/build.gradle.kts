@@ -30,6 +30,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "AnkiGate"
     }
 
     signingConfigs {
@@ -44,6 +45,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // Dev builds install next to the release app instead of clashing with it.
+            applicationIdSuffix = ".dev"
+            manifestPlaceholders["appLabel"] = "AnkiGate Dev"
+        }
         release {
             // Without key.properties, fall back to debug keys so local release builds work.
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")

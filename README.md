@@ -8,7 +8,10 @@ answered enough cards (5 Easy answers by default; you choose the number and the
 lowest rating that counts). It then stays unlocked for the unlock period (5 minutes
 by default), counted from the moment it unlocks: within it you can leave and reopen
 the app freely; after it, the app locks once you leave it. Set it to 0 to lock the
-app as soon as you leave it.
+app as soon as you leave it. Changing the period also applies to apps already
+unlocked. Each app unlocks on its own: unlocking one doesn't open
+the others. Pulling down notifications or sharing doesn't count as leaving an app;
+turning the screen off does.
 
 - **No way back in without answering.** The gate reacts every time a blocked app
   appears on screen: launched, switched to from Recents, reached with Back, or shown

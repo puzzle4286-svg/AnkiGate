@@ -1,7 +1,10 @@
 package io.github.puzzle4286svg.anki_gate
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -19,7 +22,12 @@ import java.util.concurrent.Executors
  * counted; once enough count, the app is unlocked for the chosen unlock period, counted
  * from the moment of unlocking. Within it the app can be left and reopened freely; it
  * is never closed while in use, but once the period is over, leaving it locks it
- * (0: locked again as soon as it leaves).
+ * (0: locked again as soon as it leaves). Changing the period applies to apps already
+ * unlocked, counted from when they unlocked. Each app is unlocked on its own: unlocking
+ * one doesn't open the others, nor lock one that is already unlocked.
+ *
+ * Pulling down the notifications, the share sheet and other system screens on top of
+ * an app don't count as leaving it. Turning the screen off does.
  *
  * Every time a blocked app is opened is a fresh attempt: answers from an earlier,
  * abandoned attempt don't carry over.
@@ -34,18 +42,19 @@ class GateService : AccessibilityService() {
 
     private var lastRedirect = 0L
     /**
-     * Right after unlocking, the app takes a moment to come up. Until it has appeared (or
-     * this [SystemClock.elapsedRealtime] time passes), not seeing it doesn't count as
+     * Right after unlocking, an app takes a moment to come up. Until it has appeared (or
+     * its [SystemClock.elapsedRealtime] time here passes), not seeing it doesn't count as
      * having left.
      */
-    private var unlockLaunchUntil = 0L
-    private var unlockAppeared = false
+    private val unlockLaunchUntil = mutableMapOf<String, Long>()
+    private val unlockAppeared = mutableSetOf<String>()
     private val banner by lazy { Banner(this) }
 
     private val recheck = Runnable { evaluate() }
     private val relock = Runnable { evaluate() }
     private val endAttempt = Runnable {
-        if (AnkiApi.PACKAGE !in visibleApps()) {
+        val visible = visibleApps()
+        if (visible.isNotEmpty() && AnkiApi.PACKAGE !in visible) {
             prefs.gatePkg = null
             prefs.answered = 0
         }
@@ -54,8 +63,19 @@ class GateService : AccessibilityService() {
     /** Whether AnkiDroid has come up for the current attempt. */
     private var ankiAppeared = false
 
+    private val screenOff = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // The screen going off counts as leaving every unlocked app.
+            if (::prefs.isInitialized) trackUnlocked(emptySet())
+        }
+    }
+
     override fun onServiceConnected() {
         prefs = GatePrefs(this)
+        registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
+        // A new unlock period applies to apps already unlocked: shortened below the time
+        // they've been unlocked, they lock right away (once off screen).
+        prefs.onUnlockSecondsChanged { main.post { evaluate() } }
         evaluate()
     }
 
@@ -71,18 +91,24 @@ class GateService : AccessibilityService() {
     override fun onInterrupt() {}
 
     override fun onUnbind(intent: Intent?): Boolean {
+        runCatching { unregisterReceiver(screenOff) }
         banner.remove()
         return super.onUnbind(intent)
     }
 
     // ---- Seeing what's on screen ------------------------------------------------------
 
-    /** Packages of every app window currently on screen (covers split screen too). */
+    /**
+     * Packages of every app window currently on screen (covers split screen too), leaving
+     * out system screens that sit on top of an app, like the notification shade or the
+     * share sheet.
+     */
     private fun visibleApps(): Set<String> {
         val out = mutableSetOf<String>()
         for (w in runCatching { windows }.getOrDefault(emptyList())) {
             if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
-            w.root?.packageName?.toString()?.let(out::add)
+            val pkg = w.root?.packageName?.toString() ?: continue
+            if (pkg !in OVERLAY_PACKAGES) out += pkg
         }
         return out
     }
@@ -91,51 +117,70 @@ class GateService : AccessibilityService() {
         val blocked = prefs.blocked
         if (blocked.isEmpty() || prefs.deckId == 0L) return
         val visible = visibleApps()
+        // Only system screens (notifications, share sheet, lock screen...): nobody has
+        // left anything, and nothing new has opened.
+        if (visible.isEmpty()) return
 
-        trackUnlocked(visible)
+        val unlocked = trackUnlocked(visible)
         trackAttempt(visible)
 
-        val target = visible.firstOrNull { it in blocked && it != prefs.unlockedPkg } ?: return
+        val target = visible.firstOrNull { it in blocked && it !in unlocked } ?: return
         gate(target, ankiAlsoVisible = AnkiApi.PACKAGE in visible)
     }
 
     /**
-     * Keeps the unlocked app unlocked while it is on screen, and locks it once it has been
-     * off screen and the unlock period (counted from unlocking) is over.
+     * Keeps each unlocked app unlocked while it is on screen, and locks it once it has
+     * been off screen and its unlock period (counted from unlocking) is over. Returns the
+     * apps still unlocked.
      */
-    private fun trackUnlocked(visible: Set<String>) {
-        val pkg = prefs.unlockedPkg ?: return
-        val now = SystemClock.elapsedRealtime()
+    private fun trackUnlocked(visible: Set<String>): Set<String> {
         main.removeCallbacks(relock)
+        val unlocks = prefs.unlocks
+        if (unlocks.isEmpty()) return emptySet()
+        val now = SystemClock.elapsedRealtime()
+        val period = prefs.unlockSeconds * 1000L
+        val blocked = prefs.blocked
+        val kept = mutableMapOf<String, GatePrefs.Unlock>()
+        var next = Long.MAX_VALUE
 
-        if (pkg in visible) {
-            unlockAppeared = true
-            if (prefs.unlockedLeftAt != 0L) prefs.unlockedLeftAt = 0L
-            return
+        for ((pkg, u) in unlocks) {
+            if (pkg !in blocked) continue
+            // Times in the future mean the phone restarted since: the unlock is over.
+            val over = u.at > now || u.leftAt > now ||
+                (u.leftAt != 0L && now >= lockAt(u, u.leftAt, period))
+            if (!over && pkg in visible) {
+                unlockAppeared += pkg
+                kept[pkg] = u.copy(leftAt = 0L)
+                continue
+            }
+            val launchUntil = unlockLaunchUntil[pkg] ?: 0L
+            if (!over && pkg !in unlockAppeared && now < launchUntil) {
+                kept[pkg] = u
+                next = minOf(next, launchUntil)
+                continue
+            }
+            val leftAt = if (u.leftAt == 0L) now else u.leftAt
+            val lockAt = lockAt(u, leftAt, period)
+            if (over || now >= lockAt) {
+                unlockAppeared -= pkg
+                unlockLaunchUntil -= pkg
+                Log.d(TAG, "$pkg locked again")
+            } else {
+                kept[pkg] = u.copy(leftAt = leftAt)
+                next = minOf(next, lockAt)
+            }
         }
-        if (!unlockAppeared && now < unlockLaunchUntil) {
-            main.postDelayed(relock, unlockLaunchUntil - now)
-            return
-        }
-
-        var leftAt = prefs.unlockedLeftAt
-        if (leftAt == 0L) {
-            leftAt = now
-            prefs.unlockedLeftAt = now
-        }
-        // A brief gap in the window list (e.g. during a screen change) isn't leaving, so
-        // the app has to stay gone for a moment before it is locked.
-        val unlockedAt = prefs.unlockedAt
-        val lockAt = maxOf(leftAt + CONFIRM_GONE_MS, unlockedAt + prefs.unlockSeconds * 1000L)
-        // Times in the future mean the phone restarted since: the unlock is over.
-        if (leftAt > now || unlockedAt > now || now >= lockAt) {
-            prefs.unlockedPkg = null
-            prefs.unlockedLeftAt = 0L
-            Log.d(TAG, "$pkg locked again")
-        } else {
-            main.postDelayed(relock, lockAt - now)
-        }
+        if (kept != unlocks) prefs.unlocks = kept
+        if (next != Long.MAX_VALUE) main.postDelayed(relock, next - now)
+        return kept.keys
     }
+
+    /**
+     * A brief gap in the window list (e.g. during a screen change) isn't leaving, so the
+     * app has to stay gone for a moment before it is locked.
+     */
+    private fun lockAt(u: GatePrefs.Unlock, leftAt: Long, period: Long) =
+        maxOf(leftAt + CONFIRM_GONE_MS, u.at + period)
 
     /** Leaving AnkiDroid abandons the attempt, so its answers don't count later. */
     private fun trackAttempt(visible: Set<String>) {
@@ -251,13 +296,12 @@ class GateService : AccessibilityService() {
     }
 
     private fun unlock(pkg: String, message: String) {
-        prefs.unlockedPkg = pkg
-        prefs.unlockedLeftAt = 0L
-        prefs.unlockedAt = SystemClock.elapsedRealtime()
+        val now = SystemClock.elapsedRealtime()
+        prefs.unlocks = prefs.unlocks + (pkg to GatePrefs.Unlock(at = now))
         prefs.gatePkg = null
         prefs.answered = 0
-        unlockAppeared = false
-        unlockLaunchUntil = SystemClock.elapsedRealtime() + UNLOCK_LAUNCH_MS
+        unlockAppeared -= pkg
+        unlockLaunchUntil[pkg] = now + UNLOCK_LAUNCH_MS
         say(message)
         packageManager.getLaunchIntentForPackage(pkg)?.let {
             it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -267,14 +311,14 @@ class GateService : AccessibilityService() {
 
     // ---- Helpers ------------------------------------------------------------------------
 
-    /** e.g. `4 "Easy" cards left`, shown after every answer. */
+    /** e.g. `5 Good+ ratings left to unlock Discord.`, shown after every answer. */
     private fun progressText(pkg: String): String {
         val left = (prefs.required - prefs.answered).coerceAtLeast(1)
         val ratings = if (left == 1) "rating" else "ratings"
         val name = RATING_NAMES[prefs.minEase] ?: "Easy"
         // Easy is the top rating, so "or higher" would be meaningless there.
-        val rating = if (prefs.minEase >= 4) name else "$name or higher"
-        return "$left $rating $ratings left to unlock ${label(pkg)}"
+        val rating = if (prefs.minEase >= 4) name else "$name+"
+        return "$left $rating $ratings left to unlock ${label(pkg)}."
     }
 
     private fun label(pkg: String): String = runCatching {
@@ -293,6 +337,17 @@ class GateService : AccessibilityService() {
         private const val UNLOCK_LAUNCH_MS = 4000L
         private const val SPLIT_EXIT_DELAY_MS = 450L
         private const val LEARN_LABELS_DELAY_MS = 400L
+
+        /**
+         * System screens that open on top of an app without leaving it: notification
+         * shade, lock screen, share sheet / app chooser.
+         */
+        private val OVERLAY_PACKAGES = setOf(
+            "com.android.systemui",
+            "android",
+            "com.android.intentresolver",
+            "com.google.android.intentresolver",
+        )
 
         /** AnkiDroid answer button ids -> ease (1 Again, 2 Hard, 3 Good, 4 Easy). */
         private val ANSWER_BUTTONS = mapOf(

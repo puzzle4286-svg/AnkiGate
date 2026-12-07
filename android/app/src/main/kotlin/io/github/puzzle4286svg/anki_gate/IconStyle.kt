@@ -45,6 +45,7 @@ object IconStyle {
     }
 
     private fun component(ctx: Context, alias: String) =
-        ComponentName(ctx.packageName, ctx.packageName + alias)
+        // Class names stay in the code's package even when the app id differs (dev builds).
+        ComponentName(ctx.packageName, IconStyle::class.java.`package`!!.name + alias)
 
 }

@@ -4,7 +4,7 @@
     <uses-permission android:name="com.ichi2.anki.permission.READ_WRITE_DATABASE" />
 
     <application
-        android:label="AnkiGate"
+        android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
@@ -27,7 +27,7 @@
         <activity-alias
             android:name=".LauncherFlat"
             android:targetActivity=".MainActivity"
-            android:label="AnkiGate"
+            android:label="${appLabel}"
             android:icon="@mipmap/ic_launcher"
             android:enabled="true"
             android:exported="true">
@@ -39,7 +39,7 @@
         <activity-alias
             android:name=".LauncherNeon"
             android:targetActivity=".MainActivity"
-            android:label="AnkiGate"
+            android:label="${appLabel}"
             android:icon="@mipmap/ic_launcher_neon"
             android:enabled="false"
             android:exported="true">
@@ -51,7 +51,7 @@
         <activity-alias
             android:name=".LauncherGrayscale"
             android:targetActivity=".MainActivity"
-            android:label="AnkiGate"
+            android:label="${appLabel}"
             android:icon="@mipmap/ic_launcher_grayscale"
             android:enabled="false"
             android:exported="true">
@@ -65,7 +65,7 @@
         <service
             android:name=".GateService"
             android:exported="false"
-            android:label="AnkiGate"
+            android:label="${appLabel}"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
             <intent-filter>
                 <action android:name="android.accessibilityservice.AccessibilityService" />

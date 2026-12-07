@@ -6,13 +6,14 @@ import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.WindowManager
 import android.widget.TextView
 
 /**
- * A short message pill near the top of the screen, drawn as an accessibility overlay.
+ * A short, one-line message pill near the top of the screen, drawn as an accessibility overlay.
  *
  * Used instead of Toasts: Android 13+ hides an app's background Toasts when its
  * notifications are off, while an accessibility overlay needs no extra permission.
@@ -46,10 +47,14 @@ class Banner(private val service: AccessibilityService) {
         }
         val v = TextView(service).apply {
             setTextColor(0xFFFFFFFF.toInt())
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f)
-            setPadding(dp(18f), dp(10f), dp(18f), dp(10f))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            // Always one line: too long a message is cut off with "…" rather than wrapped.
+            isSingleLine = true
+            ellipsize = TextUtils.TruncateAt.END
+            maxWidth = service.resources.displayMetrics.widthPixels - dp(32f)
+            setPadding(dp(12f), dp(5f), dp(12f), dp(5f))
             background = GradientDrawable().apply {
-                cornerRadius = dp(24f).toFloat()
+                cornerRadius = dp(14f).toFloat()
                 setColor(0xE600796B.toInt()) // teal, slightly see-through
             }
             elevation = dp(6f).toFloat()

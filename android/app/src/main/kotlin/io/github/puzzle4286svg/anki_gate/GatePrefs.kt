@@ -1,6 +1,8 @@
 package io.github.puzzle4286svg.anki_gate
 
 import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONObject
 
 /**
  * Settings and gate state, stored in SharedPreferences so the lock survives the
@@ -48,6 +50,17 @@ class GatePrefs(ctx: Context) {
 
     fun counts(ease: Int) = ease >= minEase
 
+    /** Kept here: SharedPreferences only holds its listeners weakly. */
+    private var periodListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
+
+    /** Calls [block] whenever [unlockSeconds] is changed (from the settings screen). */
+    fun onUnlockSecondsChanged(block: () -> Unit) {
+        periodListener?.let(p::unregisterOnSharedPreferenceChangeListener)
+        periodListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (key == "unlockSeconds") block()
+        }.also(p::registerOnSharedPreferenceChangeListener)
+    }
+
     // Gate state
     /** The blocked app the user is currently earning access to, if any. */
     var gatePkg: String?
@@ -57,21 +70,37 @@ class GatePrefs(ctx: Context) {
     var answered: Int
         get() = p.getInt("answered", 0)
         set(v) = p.edit().putInt("answered", v).commit().let { }
-    /** The app that is unlocked: for [unlockSeconds] from [unlockedAt], and while on screen. */
-    var unlockedPkg: String?
-        get() = p.getString("unlockedPkg", null)
-        set(v) = p.edit().putString("unlockedPkg", v).commit().let { }
+    /** When an app was unlocked and when it left the screen, in elapsedRealtime millis. */
+    data class Unlock(val at: Long, val leftAt: Long = 0L)
+
     /**
-     * When [unlockedPkg] left the screen, in [android.os.SystemClock.elapsedRealtime]
-     * millis; 0 while it is on screen (or hasn't appeared yet after unlocking).
+     * Every app that is unlocked right now, each on its own: for [unlockSeconds] from
+     * [Unlock.at], and while on screen. [Unlock.leftAt] is 0 while the app is on screen
+     * (or hasn't appeared yet after unlocking).
      */
-    /** When [unlockedPkg] was unlocked, in elapsedRealtime millis. */
-    var unlockedAt: Long
-        get() = p.getLong("unlockedAt", 0L)
-        set(v) = p.edit().putLong("unlockedAt", v).commit().let { }
-    var unlockedLeftAt: Long
-        get() = p.getLong("unlockedLeftAt", 0L)
-        set(v) = p.edit().putLong("unlockedLeftAt", v).commit().let { }
+    var unlocks: Map<String, Unlock>
+        get() {
+            val out = mutableMapOf<String, Unlock>()
+            runCatching {
+                val o = JSONObject(p.getString("unlocks", null) ?: "{}")
+                for (pkg in o.keys()) {
+                    val u = o.getJSONObject(pkg)
+                    out[pkg] = Unlock(u.getLong("at"), u.optLong("leftAt", 0L))
+                }
+            }
+            // Before 0.5.0 only one app could be unlocked at a time.
+            p.getString("unlockedPkg", null)?.let {
+                out.putIfAbsent(it, Unlock(p.getLong("unlockedAt", 0L), p.getLong("unlockedLeftAt", 0L)))
+            }
+            return out
+        }
+        set(v) {
+            val o = JSONObject()
+            for ((pkg, u) in v) o.put(pkg, JSONObject().put("at", u.at).put("leftAt", u.leftAt))
+            p.edit().putString("unlocks", o.toString())
+                .remove("unlockedPkg").remove("unlockedAt").remove("unlockedLeftAt")
+                .commit()
+        }
 
     companion object {
         const val DEFAULT_UNLOCK_SECONDS = 5 * 60
