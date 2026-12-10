@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
@@ -26,8 +27,8 @@ import java.util.concurrent.Executors
  * unlocked, counted from when they unlocked. Each app is unlocked on its own: unlocking
  * one doesn't open the others, nor lock one that is already unlocked.
  *
- * Pulling down the notifications, the share sheet and other system screens on top of
- * an app don't count as leaving it. Turning the screen off does.
+ * Pulling down the notifications, the share sheet, photo and file pickers and other
+ * system screens on top of an app don't count as leaving it. Turning the screen off does.
  *
  * Every time a blocked app is opened is a fresh attempt: answers from an earlier,
  * abandoned attempt don't carry over.
@@ -63,15 +64,21 @@ class GateService : AccessibilityService() {
     /** Whether AnkiDroid has come up for the current attempt. */
     private var ankiAppeared = false
 
+    /** Apps that open on top of another one to pick or take a photo, video or file. */
+    private var pickers = emptySet<String>()
+
     private val screenOff = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             // The screen going off counts as leaving every unlocked app.
             if (::prefs.isInitialized) trackUnlocked(emptySet())
+            // Apps may have been installed or removed meanwhile.
+            pickers = findPickers()
         }
     }
 
     override fun onServiceConnected() {
         prefs = GatePrefs(this)
+        pickers = findPickers()
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         // A new unlock period applies to apps already unlocked: shortened below the time
         // they've been unlocked, they lock right away (once off screen).
@@ -100,18 +107,48 @@ class GateService : AccessibilityService() {
 
     /**
      * Packages of every app window currently on screen (covers split screen too), leaving
-     * out system screens that sit on top of an app, like the notification shade or the
-     * share sheet.
+     * out system screens that sit on top of an app, like the notification shade, the
+     * share sheet or a photo picker.
+     *
+     * A picker is a separate app, but opening one from Discord isn't leaving Discord.
+     * Really leaving goes through the home screen or Recents, which are seen as such. A
+     * picker the user chose to block is still gated.
      */
     private fun visibleApps(): Set<String> {
         val out = mutableSetOf<String>()
+        val blocked = prefs.blocked
         for (w in runCatching { windows }.getOrDefault(emptyList())) {
             if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val pkg = w.root?.packageName?.toString() ?: continue
-            if (pkg !in OVERLAY_PACKAGES) out += pkg
+            if (pkg in OVERLAY_PACKAGES) continue
+            if (pkg in pickers && pkg !in blocked) continue
+            out += pkg
         }
         return out
     }
+
+    private fun findPickers(): Set<String> {
+        val intents = listOf("image/*", "video/*").flatMap { type ->
+            listOf(
+                Intent(MediaStore.ACTION_PICK_IMAGES).setType(type),
+                Intent(Intent.ACTION_PICK).setType(type),
+                Intent(Intent.ACTION_GET_CONTENT).setType(type),
+                Intent(Intent.ACTION_OPEN_DOCUMENT).setType(type),
+            )
+        } + listOf(
+            Intent(MediaStore.ACTION_PICK_IMAGES),
+            Intent(MediaStore.ACTION_IMAGE_CAPTURE),
+            Intent(MediaStore.ACTION_VIDEO_CAPTURE),
+        )
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val found = intents.flatMap(::handlers).toSet()
+        val never = handlers(home) + AnkiApi.PACKAGE + packageName
+        return found + PICKER_PACKAGES - never.toSet()
+    }
+
+    private fun handlers(intent: Intent): List<String> = runCatching {
+        packageManager.queryIntentActivities(intent, 0).map { it.activityInfo.packageName }
+    }.getOrDefault(emptyList())
 
     private fun evaluate() {
         val blocked = prefs.blocked
@@ -159,6 +196,7 @@ class GateService : AccessibilityService() {
                 next = minOf(next, launchUntil)
                 continue
             }
+            if (u.leftAt == 0L) Log.d(TAG, "$pkg left the screen, now showing $visible")
             val leftAt = if (u.leftAt == 0L) now else u.leftAt
             val lockAt = lockAt(u, leftAt, period)
             if (over || now >= lockAt) {
@@ -340,13 +378,25 @@ class GateService : AccessibilityService() {
 
         /**
          * System screens that open on top of an app without leaving it: notification
-         * shade, lock screen, share sheet / app chooser.
+         * shade, lock screen, share sheet / app chooser, permission prompts.
          */
         private val OVERLAY_PACKAGES = setOf(
             "com.android.systemui",
             "android",
             "com.android.intentresolver",
             "com.google.android.intentresolver",
+            "com.android.permissioncontroller",
+            "com.google.android.permissioncontroller",
+        )
+
+        /** The usual system pickers, in case looking them up misses one. */
+        private val PICKER_PACKAGES = setOf(
+            "com.android.providers.media.module",
+            "com.google.android.providers.media.module",
+            "com.android.photopicker",
+            "com.google.android.photopicker",
+            "com.android.documentsui",
+            "com.google.android.documentsui",
         )
 
         /** AnkiDroid answer button ids -> ease (1 Again, 2 Hard, 3 Good, 4 Easy). */

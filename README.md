@@ -10,7 +10,7 @@ by default), counted from the moment it unlocks: within it you can leave and reo
 the app freely; after it, the app locks once you leave it. Set it to 0 to lock the
 app as soon as you leave it. Changing the period also applies to apps already
 unlocked. Each app unlocks on its own: unlocking one doesn't open
-the others. Pulling down notifications or sharing doesn't count as leaving an app;
+the others. Pulling down notifications, sharing or picking a photo doesn't count as leaving an app;
 turning the screen off does.
 
 - **No way back in without answering.** The gate reacts every time a blocked app
