@@ -99,10 +99,10 @@ Or download `anki_gate-linux-x64.tar.gz` from Releases, unpack it and run
 after login and twice a day), and AnkiGate offers it when you open it: **Update** installs
 it and restarts the app. Running the install command again updates too.
 
-Open AnkiGate and tap **Turn on blocking**: this starts the gate, adds it to
-your login items and, on GNOME, installs AnkiGate's small GNOME Shell extension. GNOME
-loads a new extension only at login, so **log out and back in once**; until then,
-nothing is blocked. Anki doesn't need to be open: AnkiGate starts it when it gates an
+Installing also turns blocking on: it starts the gate, adds it to your login items and,
+on GNOME, installs AnkiGate's small GNOME Shell extension. GNOME loads a new extension
+only at login, so **log out and back in once** after the first install; until then,
+nothing is blocked. Then open AnkiGate to choose your deck and the apps to block. Anki doesn't need to be open: AnkiGate starts it when it gates an
 app, and the Deck card starts it to read your decks (they are remembered afterwards).
 
 **On GNOME** it works like on Android: a blocked app is gated each time you *open* it,

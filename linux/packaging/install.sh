@@ -105,17 +105,52 @@ for png in "$here"/icons/*.png; do
   cp "$png" "$data/icons/hicolor/${size}x${size}/apps/$id.png"
 done
 sed "s|@BIN@|$dest/anki_gate|" "$here/$id.desktop" > "$data/applications/$id.desktop"
-# Update AnkiGate's GNOME Shell extension if it was installed before.
-ext="$data/gnome-shell/extensions/anki-gate@puzzle4286svg.github.io"
-if [[ -d "$ext" ]]; then
-  cp -r "$bundle/gnome-extension/anki-gate@puzzle4286svg.github.io/." "$ext/"
+# Blocking is on from the start: installing AnkiGate is the go-ahead, as pressing
+# "Turn on blocking" in the app was before.
+#
+# On GNOME the gate needs AnkiGate's Shell extension to see which window you open.
+# GNOME loads a new or updated extension only at the next login (on Wayland), so it is
+# also put on the enabled list directly.
+uuid="anki-gate@puzzle4286svg.github.io"
+ext="$data/gnome-shell/extensions/$uuid"
+relogin=""
+if [[ "${XDG_CURRENT_DESKTOP:-}" == *GNOME* ]]; then
+  mkdir -p "$ext"
+  cp -r "$bundle/gnome-extension/$uuid/." "$ext/"
+  if ! gnome-extensions enable "$uuid" 2>/dev/null; then
+    enabled="$(gsettings get org.gnome.shell enabled-extensions 2>/dev/null || echo "@as []")"
+    if [[ "$enabled" != *"'$uuid'"* ]]; then
+      list="${enabled#@as }"
+      if [[ "$list" == "[]" ]]; then list="['$uuid']"; else list="${list%]}, '$uuid']"; fi
+      gsettings set org.gnome.shell enabled-extensions "$list" 2>/dev/null || true
+    fi
+  fi
+  # Not running yet: GNOME loads it at the next login.
+  if ! gdbus introspect --session --dest org.gnome.Shell \
+    --object-path /io/github/puzzle4286svg/AnkiGate >/dev/null 2>&1; then
+    relogin=1
+  fi
 fi
-# Restart the gate if it was turned on before.
-if [[ -f "$config/autostart/$id.daemon.desktop" ]]; then
-  setsid "$dest/anki_gate_daemon" >/dev/null 2>&1 < /dev/null &
-fi
+# Start the gate at every login, and now.
+autostart="$config/autostart/$id.daemon.desktop"
+mkdir -p "$(dirname "$autostart")"
+printf '%s\n' \
+  "[Desktop Entry]" \
+  "Type=Application" \
+  "Name=AnkiGate gate" \
+  "Comment=Blocks apps until you have answered your Anki cards" \
+  "Exec=\"$dest/anki_gate_daemon\"" \
+  "Icon=$id" \
+  "NoDisplay=true" \
+  "X-GNOME-Autostart-enabled=true" > "$autostart"
+setsid "$dest/anki_gate_daemon" >/dev/null 2>&1 < /dev/null &
 update-desktop-database "$data/applications" 2>/dev/null || true
 if [[ -f "$data/icons/hicolor/icon-theme.cache" ]]; then
   gtk-update-icon-cache -q -t "$data/icons/hicolor" 2>/dev/null || true
 fi
-echo "AnkiGate installed. Open it from your app launcher."
+echo "AnkiGate is installed and blocking is on. Open it from your app launcher to"
+echo "choose your deck and the apps to block."
+if [[ -n "$relogin" ]]; then
+  echo "Log out and back in once, so GNOME loads AnkiGate's window tracking. Until then"
+  echo "nothing is blocked."
+fi

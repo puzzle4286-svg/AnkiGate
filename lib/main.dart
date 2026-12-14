@@ -614,8 +614,10 @@ class _SetupCard extends StatelessWidget {
       ),
     if (!status.serviceEnabled)
       _SetupRow(
-        title: 'Turn on blocking',
-        detail: 'Starts the gate now and whenever you log in.',
+        title: 'Start blocking',
+        detail:
+            'The gate that blocks apps isn\'t running. This starts it now and whenever '
+            'you log in.',
         action: FilledButton(onPressed: onEnableService, child: const Text('Turn on')),
       ),
     if (status.serviceEnabled && status.needsRelogin)
