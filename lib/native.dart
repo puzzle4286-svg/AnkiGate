@@ -1,11 +1,63 @@
+import 'dart:io' show Platform;
+
 import 'package:flutter/services.dart';
 
-/// Talks to the Android side (MainActivity.kt), which owns the gate service,
-/// the AnkiDroid API and the stored settings.
+import 'gate_model.dart';
+import 'linux/linux_backend.dart';
+
+export 'gate_model.dart';
+
+/// Talks to the platform side, which owns the gate, the Anki API and the stored
+/// settings: MainActivity.kt on Android, the gate daemon's files on Linux.
 class Native {
+  static final NativeBackend _backend = Platform.isLinux ? LinuxBackend() : _AndroidBackend();
+
+  /// Linux desktop (Anki + AnkiConnect) rather than Android (AnkiDroid).
+  static bool get isDesktop => Platform.isLinux;
+
+  /// The Anki app the gate studies in.
+  static String get ankiName => isDesktop ? 'Anki' : 'AnkiDroid';
+
+  static Future<GateStatus> status() => _backend.status();
+  static Future<bool> requestAnkiPermission() => _backend.requestAnkiPermission();
+
+  /// Switches the launcher icon to the style's version (flat, neon, grayscale). Takes
+  /// effect once the app is in the background. Android only.
+  static Future<void> setIconStyle(String style) => _backend.setIconStyle(style);
+
+  /// The gate's popup colours (ARGB), taken from the app's theme so the popup matches it.
+  static Future<void> setBannerColors(int background, int text) =>
+      _backend.setBannerColors(background, text);
+
+  /// Android: opens Accessibility settings. Linux: starts the gate daemon, also at login.
+  static Future<void> enableBlocking() => _backend.enableBlocking();
+
+  /// Linux: starts Anki (needed for AnkiConnect).
+  static Future<void> openAnki() => _backend.openAnki();
+  static Future<List<Deck>> decks() => _backend.decks();
+  static Future<List<AppInfo>> apps() => _backend.apps();
+  static Future<GateSettings> settings() => _backend.settings();
+  static Future<void> save(GateSettings s) => _backend.save(s);
+}
+
+abstract class NativeBackend {
+  Future<GateStatus> status();
+  Future<bool> requestAnkiPermission();
+  Future<void> setIconStyle(String style);
+  Future<void> setBannerColors(int background, int text);
+  Future<void> enableBlocking();
+  Future<void> openAnki();
+  Future<List<Deck>> decks();
+  Future<List<AppInfo>> apps();
+  Future<GateSettings> settings();
+  Future<void> save(GateSettings s);
+}
+
+class _AndroidBackend implements NativeBackend {
   static const _channel = MethodChannel('anki_gate/native');
 
-  static Future<GateStatus> status() async {
+  @override
+  Future<GateStatus> status() async {
     final m = Map<String, dynamic>.from(await _channel.invokeMethod('status'));
     return GateStatus(
       serviceEnabled: m['serviceEnabled'] as bool,
@@ -14,17 +66,25 @@ class Native {
     );
   }
 
-  static Future<bool> requestAnkiPermission() async =>
+  @override
+  Future<bool> requestAnkiPermission() async =>
       (await _channel.invokeMethod<bool>('requestAnkiPermission')) ?? false;
 
-  /// Switches the launcher icon to the style's version (flat, neon, grayscale). Takes
-  /// effect once the app is in the background.
-  static Future<void> setIconStyle(String style) => _channel.invokeMethod('setIconStyle', style);
+  @override
+  Future<void> setIconStyle(String style) => _channel.invokeMethod('setIconStyle', style);
 
-  static Future<void> openAccessibilitySettings() =>
-      _channel.invokeMethod('openAccessibilitySettings');
+  @override
+  Future<void> setBannerColors(int background, int text) =>
+      _channel.invokeMethod('setBannerColors', {'background': background, 'text': text});
 
-  static Future<List<Deck>> decks() async {
+  @override
+  Future<void> enableBlocking() => _channel.invokeMethod('openAccessibilitySettings');
+
+  @override
+  Future<void> openAnki() async {}
+
+  @override
+  Future<List<Deck>> decks() async {
     final list = await _channel.invokeListMethod<dynamic>('decks') ?? [];
     return list.map((e) {
       final m = Map<String, dynamic>.from(e);
@@ -36,39 +96,26 @@ class Native {
     }).toList();
   }
 
-  static Future<List<AppInfo>> apps() async {
+  @override
+  Future<List<AppInfo>> apps() async {
     final list = await _channel.invokeListMethod<dynamic>('apps') ?? [];
     return list.map((e) {
       final m = Map<String, dynamic>.from(e);
       return AppInfo(
         package: m['package'] as String,
         label: m['label'] as String,
-        icon: m['icon'] as Uint8List,
+        icon: m['icon'] as Uint8List?,
         essential: m['essential'] as bool? ?? false,
       );
     }).toList();
   }
 
-  static Future<GateSettings> settings() async {
-    final m = Map<String, dynamic>.from(await _channel.invokeMethod('settings'));
-    return GateSettings(
-      deckId: (m['deckId'] as num).toInt(),
-      deckName: m['deckName'] as String,
-      blocked: Set<String>.from(m['blocked'] as List),
-      required: m['required'] as int,
-      minEase: (m['minEase'] as num).toInt(),
-      unlockSeconds: (m['unlockSeconds'] as num?)?.toInt() ?? 300,
-    );
-  }
+  @override
+  Future<GateSettings> settings() async =>
+      GateSettings.fromJson(Map<String, dynamic>.from(await _channel.invokeMethod('settings')));
 
-  static Future<void> save(GateSettings s) => _channel.invokeMethod('saveSettings', {
-        'deckId': s.deckId,
-        'deckName': s.deckName,
-        'blocked': s.blocked.toList(),
-        'required': s.required,
-        'minEase': s.minEase,
-        'unlockSeconds': s.unlockSeconds,
-      });
+  @override
+  Future<void> save(GateSettings s) => _channel.invokeMethod('saveSettings', s.toJson());
 }
 
 class GateStatus {
@@ -76,13 +123,21 @@ class GateStatus {
     required this.serviceEnabled,
     required this.ankiInstalled,
     required this.ankiPermission,
+    this.needsRelogin = false,
   });
 
+  /// Android: the Accessibility service is on. Linux: the gate daemon is running.
   final bool serviceEnabled;
   final bool ankiInstalled;
+
+  /// Android: AnkiDroid API permission. Linux: AnkiConnect answers (Anki is open).
   final bool ankiPermission;
 
-  bool get ready => serviceEnabled && ankiInstalled && ankiPermission;
+  /// Linux (GNOME): the window-tracking extension is installed but GNOME loads it only
+  /// at the next login. Until then locked apps are paused instead.
+  final bool needsRelogin;
+
+  bool get ready => serviceEnabled && ankiInstalled && ankiPermission && !needsRelogin;
 }
 
 class Deck {
@@ -100,57 +155,13 @@ class AppInfo {
     this.essential = false,
   });
 
+  /// Android package name, or the .desktop file id on Linux.
   final String package;
   final String label;
-  final Uint8List icon;
 
-  /// Phone, settings or the home screen: "Select all" leaves these alone.
+  /// PNG bytes, or null when there is none (the list shows a generic icon).
+  final Uint8List? icon;
+
+  /// Phone, settings, terminal or the home screen: "Select all" leaves these alone.
   final bool essential;
-}
-
-/// AnkiDroid's answer ratings (the "ease"), lowest first.
-enum Rating {
-  again(1, 'Again'),
-  hard(2, 'Hard'),
-  good(3, 'Good'),
-  easy(4, 'Easy');
-
-  const Rating(this.ease, this.label);
-  final int ease;
-  final String label;
-
-  static Rating fromEase(int ease) =>
-      values.firstWhere((r) => r.ease == ease, orElse: () => easy);
-}
-
-class GateSettings {
-  GateSettings({
-    required this.deckId,
-    required this.deckName,
-    required this.blocked,
-    required this.required,
-    required this.minEase,
-    this.unlockSeconds = 300,
-  });
-
-  int deckId;
-  String deckName;
-  Set<String> blocked;
-  int required;
-  /// Lowest rating that counts, as an AnkiDroid ease (1 Again … 4 Easy).
-  int minEase;
-
-  /// How long after unlocking an app can be left and reopened without cards, counted
-  /// from the unlock. 0 locks it again as soon as it leaves the screen.
-  int unlockSeconds;
-}
-
-/// The most the unlock period can be: 99h 59m 59s.
-const maxUnlockSeconds = 99 * 3600 + 59 * 60 + 59;
-
-/// e.g. "1h 5m", "30s", "0s".
-String formatDuration(int seconds) {
-  final h = seconds ~/ 3600, m = seconds % 3600 ~/ 60, s = seconds % 60;
-  final parts = [if (h > 0) '${h}h', if (m > 0) '${m}m', if (s > 0) '${s}s'];
-  return parts.isEmpty ? '0s' : parts.join(' ');
 }

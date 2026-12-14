@@ -30,7 +30,7 @@ class DeckPicker extends StatelessWidget {
 
     final fields = <Widget>[];
     // Level 0: top-level decks. Level n: children of the deck chosen at level n-1.
-    for (var level = 0;; level++) {
+    for (var level = 0; ; level++) {
       final parentName = level == 0 ? null : path.take(level).join(_separator);
       final options = _children(parentName, level);
       if (options.isEmpty) break;
@@ -86,10 +86,10 @@ class DeckPicker extends StatelessWidget {
 
   /// Decks directly below [parentName] (top-level decks when it is null).
   List<Deck> _children(String? parentName, int level) => decks.where((d) {
-        final parts = d.name.split(_separator);
-        if (parts.length != level + 1) return false;
-        return parentName == null || d.name.startsWith('$parentName$_separator');
-      }).toList();
+    final parts = d.name.split(_separator);
+    if (parts.length != level + 1) return false;
+    return parentName == null || d.name.startsWith('$parentName$_separator');
+  }).toList();
 }
 
 class _DeckRow extends StatelessWidget {
@@ -111,14 +111,17 @@ class _DeckRow extends StatelessWidget {
             style: emphasise ? const TextStyle(fontStyle: FontStyle.italic) : null,
           ),
         ),
-        const SizedBox(width: 12),
-        Text(
-          '$due due',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
-            fontFeatures: const [FontFeature.tabularFigures()],
+        // Unknown (Anki closed): no count rather than an old one.
+        if (due >= 0) ...[
+          const SizedBox(width: 12),
+          Text(
+            '$due due',
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }

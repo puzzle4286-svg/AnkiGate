@@ -2,9 +2,11 @@ package io.github.puzzle4286svg.anki_gate
 
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.os.Build
 import android.provider.Settings
 import android.telecom.TelecomManager
 import io.flutter.embedding.android.FlutterActivity
@@ -47,6 +49,12 @@ class MainActivity : FlutterActivity() {
                         result.success(null)
                     }
 
+                    "setBannerColors" -> {
+                        call.argument<Number>("background")?.let { prefs.bannerBackground = it.toInt() }
+                        call.argument<Number>("text")?.let { prefs.bannerText = it.toInt() }
+                        result.success(null)
+                    }
+
                     "openAccessibilitySettings" -> {
                         startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                         result.success(null)
@@ -68,6 +76,10 @@ class MainActivity : FlutterActivity() {
                             "required" to prefs.required,
                             "minEase" to prefs.minEase,
                             "unlockSeconds" to prefs.unlockSeconds,
+                            "scheduleOn" to prefs.scheduleOn,
+                            "scheduleStart" to prefs.scheduleStart,
+                            "scheduleEnd" to prefs.scheduleEnd,
+                            "showPopup" to prefs.showPopup,
                         )
                     )
 
@@ -78,6 +90,10 @@ class MainActivity : FlutterActivity() {
                         call.argument<Int>("required")?.let { prefs.required = it }
                         call.argument<Int>("minEase")?.let { prefs.minEase = it }
                         call.argument<Int>("unlockSeconds")?.let { prefs.unlockSeconds = it }
+                        call.argument<Boolean>("scheduleOn")?.let { prefs.scheduleOn = it }
+                        call.argument<Int>("scheduleStart")?.let { prefs.scheduleStart = it }
+                        call.argument<Int>("scheduleEnd")?.let { prefs.scheduleEnd = it }
+                        call.argument<Boolean>("showPopup")?.let { prefs.showPopup = it }
                         result.success(null)
                     }
 
@@ -130,11 +146,28 @@ class MainActivity : FlutterActivity() {
                         "package" to pkg,
                         "label" to pm.getApplicationLabel(info).toString(),
                         "icon" to iconPng(pm.getApplicationIcon(info)),
-                        "essential" to (pkg in essential),
+                        "essential" to (pkg in essential || isStockTool(info)),
                     )
                 }.getOrNull()
             }
             .sortedBy { (it["label"] as String).lowercase() }
+    }
+
+    /**
+     * A tool that came with the phone and was never updated, like the calculator, clock
+     * or file manager: hidden from the list like the [essentialApps]. Apps such as Chrome
+     * or YouTube get updates or have a category, so they still show.
+     */
+    private fun isStockTool(info: ApplicationInfo): Boolean {
+        val stock = info.flags and ApplicationInfo.FLAG_SYSTEM != 0 &&
+            info.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP == 0
+        val category = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) info.category
+        else ApplicationInfo.CATEGORY_UNDEFINED
+        return stock && category in setOf(
+            ApplicationInfo.CATEGORY_UNDEFINED,
+            ApplicationInfo.CATEGORY_PRODUCTIVITY,
+            ApplicationInfo.CATEGORY_ACCESSIBILITY,
+        )
     }
 
     /** Apps "Select all" leaves alone: phone, settings and the home screen. */

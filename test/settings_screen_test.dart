@@ -79,4 +79,29 @@ void main() {
     expect(find.bySemanticsLabel('Slate accent'), findsOneWidget);
     expect(find.bySemanticsLabel('Brown accent'), findsNothing);
   });
+
+  testWidgets('progress popup switch warns it is the only sign of counting', (tester) async {
+    tester.view.physicalSize = const Size(412, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    bool? changed;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SettingsScreen(
+          settings: AppSettings.defaults(),
+          showPopup: true,
+          onShowPopupChanged: (v) => changed = v,
+        ),
+      ),
+    );
+    expect(find.textContaining('only sign that your answers are being counted'), findsOneWidget);
+    await tester.tap(find.text('Progress popup'));
+    await tester.pump();
+    expect(changed, isFalse);
+  });
+
+  testWidgets('no popup option before the gate settings load', (tester) async {
+    await pump(tester, AppSettings.defaults(), const Size(412, 915));
+    expect(find.text('Progress popup'), findsNothing);
+  });
 }

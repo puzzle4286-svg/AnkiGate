@@ -5,7 +5,9 @@ import 'app/app_settings.dart';
 import 'app/theme.dart';
 import 'blocked_apps_screen.dart';
 import 'deck_picker.dart';
+import 'linux/anki_connect.dart' show AnkiConnect;
 import 'native.dart';
+import 'schedule_dialog.dart';
 import 'settings_screen.dart';
 import 'unlock_period_dialog.dart';
 
@@ -17,6 +19,17 @@ Future<void> main() async {
   void syncIcon() => Native.setIconStyle(settings.style.name).catchError((_) {});
   syncIcon();
   settings.addListener(syncIcon);
+  // The gate's popup (drawn by the platform side) takes its colours from the theme.
+  void syncBanner() {
+    final s = buildTheme(settings.appearance, settings.accent, style: settings.style).colorScheme;
+    Native.setBannerColors(
+      s.primaryContainer.toARGB32(),
+      s.onPrimaryContainer.toARGB32(),
+    ).catchError((_) {});
+  }
+
+  syncBanner();
+  settings.addListener(syncBanner);
   runApp(AnkiGateApp(settings: settings));
 }
 
@@ -140,9 +153,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  void _openSettings() => Navigator.of(
-    context,
-  ).push(MaterialPageRoute(builder: (_) => SettingsScreen(settings: widget.appSettings)));
+  void _openSettings() => Navigator.of(context).push(
+    MaterialPageRoute(
+      builder: (_) => SettingsScreen(
+        settings: widget.appSettings,
+        showPopup: _settings?.showPopup,
+        onShowPopupChanged: (v) => _update((s) => s.showPopup = v),
+      ),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +198,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     const SizedBox(height: 16),
                     _SetupCard(
                       status: status,
-                      onEnableService: Native.openAccessibilitySettings,
+                      onEnableService: () => _guard(() async {
+                        await Native.enableBlocking();
+                        await _refresh();
+                      }),
+                      onOpenAnki: () => _guard(() async {
+                        await Native.openAnki();
+                        await _refresh();
+                      }),
                       onAllowAnki: () => _guard(() async {
                         await Native.requestAnkiPermission();
                         await _refresh();
@@ -234,6 +260,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                   ),
                   const SizedBox(height: 12),
                   _ItemCard(
+                    icon: Icons.schedule,
+                    title: 'Blocking hours',
+                    subtitle: scheduleLabel(context, _schedule(settings)),
+                    onTap: () async {
+                      final v = await showDialog<Schedule>(
+                        context: context,
+                        builder: (_) => ScheduleDialog(initial: _schedule(settings)),
+                      );
+                      if (v != null) {
+                        _update((s) {
+                          s.scheduleOn = v.on;
+                          s.scheduleStart = v.start;
+                          s.scheduleEnd = v.end;
+                        });
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 12),
+                  _ItemCard(
                     icon: Icons.lock_outline,
                     title: 'Blocked apps',
                     subtitle: _apps == null
@@ -250,23 +295,55 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
+  static Schedule _schedule(GateSettings s) =>
+      (on: s.scheduleOn, start: s.scheduleStart, end: s.scheduleEnd);
+
   Widget _deckCard(GateSettings settings, GateStatus status) {
     final deck = _decks.where((d) => d.id == settings.deckId).firstOrNull;
     final subtitle = !status.ankiInstalled
-        ? 'Install AnkiDroid to pick a deck'
+        ? 'Install ${Native.ankiName} to pick a deck'
         : !status.ankiPermission
-        ? 'Allow AnkiDroid access to see your decks'
+        ? Native.isDesktop
+              ? 'Install AnkiConnect to see your decks'
+              : 'Allow AnkiDroid access to see your decks'
+        : _loadingDecks
+        ? 'Starting Anki…'
         : _decks.isEmpty
-        ? 'No decks found in AnkiDroid'
+        ? Native.isDesktop
+              ? 'Tap to load your decks from Anki'
+              : 'No decks found in AnkiDroid'
         : deck == null
         ? 'Choose a deck'
+        : deck.due < 0
+        ? deck.name.split('::').join(' › ')
         : '${deck.name.split('::').join(' › ')} · ${deck.due} due';
+    // On Linux, with no decks known yet, tapping starts Anki to read them.
+    final loadFromAnki = Native.isDesktop && _decks.isEmpty && status.ankiPermission;
     return _ItemCard(
       icon: Icons.school_outlined,
       title: 'Deck',
       subtitle: subtitle,
-      onTap: _decks.isEmpty ? null : _openDeckPicker,
+      onTap: _loadingDecks
+          ? null
+          : loadFromAnki
+          ? _loadDecksFromAnki
+          : _decks.isEmpty
+          ? null
+          : _openDeckPicker,
     );
+  }
+
+  bool _loadingDecks = false;
+
+  Future<void> _loadDecksFromAnki() async {
+    setState(() => _loadingDecks = true);
+    await _guard(() async {
+      await Native.openAnki();
+      await _refresh();
+    });
+    if (!mounted) return;
+    setState(() => _loadingDecks = false);
+    if (_decks.isNotEmpty) _openDeckPicker();
   }
 
   void _openDeckPicker() {
@@ -333,7 +410,10 @@ class _Header extends StatelessWidget {
         : settings.blocked.isEmpty
         ? 'Choose the apps to block.'
         : 'Answer ${settings.required} $cards$which from '
-              '${deck.name.split('::').last} each time you open a blocked app.';
+              '${deck.name.split('::').last} each time you open a blocked app'
+              '${settings.scheduleOn && settings.scheduleStart != settings.scheduleEnd ? ', '
+                        'from ${formatMinute(context, settings.scheduleStart)} '
+                        'to ${formatMinute(context, settings.scheduleEnd)}' : ''}.';
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 4, 4, 0),
       child: Text(summary, style: text.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)),
@@ -482,11 +562,13 @@ class _SetupCard extends StatelessWidget {
     required this.status,
     required this.onEnableService,
     required this.onAllowAnki,
+    required this.onOpenAnki,
   });
 
   final GateStatus status;
   final VoidCallback onEnableService;
   final VoidCallback onAllowAnki;
+  final VoidCallback onOpenAnki;
 
   @override
   Widget build(BuildContext context) {
@@ -496,31 +578,60 @@ class _SetupCard extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (!status.ankiInstalled)
-              const _SetupRow(
-                title: 'Install AnkiDroid',
-                detail: 'AnkiGate uses your AnkiDroid decks.',
-              ),
-            if (status.ankiInstalled && !status.ankiPermission)
-              _SetupRow(
-                title: 'Allow AnkiDroid access',
-                detail: 'To list your decks and see what is due.',
-                action: FilledButton(onPressed: onAllowAnki, child: const Text('Allow')),
-              ),
-            if (!status.serviceEnabled)
-              _SetupRow(
-                title: 'Turn on blocking',
-                detail:
-                    'In Accessibility, open AnkiGate and turn it on. '
-                    'If it is greyed out: App info › ⋮ › Allow restricted settings.',
-                action: FilledButton(onPressed: onEnableService, child: const Text('Open')),
-              ),
-          ],
+          children: Native.isDesktop ? _desktopRows() : _androidRows(),
         ),
       ),
     );
   }
+
+  List<Widget> _desktopRows() => [
+    if (!status.ankiInstalled)
+      const _SetupRow(
+        title: 'Install Anki',
+        detail: 'AnkiGate uses your Anki desktop decks (apps.ankiweb.net).',
+      ),
+    if (status.ankiInstalled && !status.ankiPermission)
+      _SetupRow(
+        title: 'Install AnkiConnect',
+        detail:
+            'AnkiGate talks to Anki through this add-on. In Anki: Tools › Add-ons › '
+            'Get Add-ons…, code ${AnkiConnect.addonCode}, then restart Anki. Anki '
+            'doesn\'t need to stay open: AnkiGate starts it when needed.',
+        action: FilledButton(onPressed: onOpenAnki, child: const Text('Open Anki')),
+      ),
+    if (!status.serviceEnabled)
+      _SetupRow(
+        title: 'Turn on blocking',
+        detail: 'Starts the gate now and whenever you log in.',
+        action: FilledButton(onPressed: onEnableService, child: const Text('Turn on')),
+      ),
+    if (status.serviceEnabled && status.needsRelogin)
+      const _SetupRow(
+        title: 'Log out and back in',
+        detail:
+            'Once, so GNOME loads AnkiGate\'s window tracking. Until then blocked apps '
+            'are paused while locked instead of minimized when you open them.',
+      ),
+  ];
+
+  List<Widget> _androidRows() => [
+    if (!status.ankiInstalled)
+      const _SetupRow(title: 'Install AnkiDroid', detail: 'AnkiGate uses your AnkiDroid decks.'),
+    if (status.ankiInstalled && !status.ankiPermission)
+      _SetupRow(
+        title: 'Allow AnkiDroid access',
+        detail: 'To list your decks and see what is due.',
+        action: FilledButton(onPressed: onAllowAnki, child: const Text('Allow')),
+      ),
+    if (!status.serviceEnabled)
+      _SetupRow(
+        title: 'Turn on blocking',
+        detail:
+            'In Accessibility, open AnkiGate and turn it on. '
+            'If it is greyed out: App info › ⋮ › Allow restricted settings.',
+        action: FilledButton(onPressed: onEnableService, child: const Text('Open')),
+      ),
+  ];
 }
 
 class _SetupRow extends StatelessWidget {

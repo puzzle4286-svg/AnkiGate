@@ -24,19 +24,27 @@ class _BlockedAppsScreenState extends State<BlockedAppsScreen> {
   late final List<AppInfo> _order = _sorted();
   String _query = '';
 
+  /// System apps (settings, system tools, utilities) are hidden unless this is on;
+  /// blocked ones always show.
+  bool _showSystem = false;
+
   /// Blocked apps first, then alphabetical. Fixed when the screen opens, so rows
   /// don't jump around while ticking.
-  List<AppInfo> _sorted() => [...widget.apps]..sort((a, b) {
+  List<AppInfo> _sorted() => [...widget.apps]
+    ..sort((a, b) {
       final ab = widget.blocked.contains(a.package) ? 0 : 1;
       final bb = widget.blocked.contains(b.package) ? 0 : 1;
       return ab != bb ? ab - bb : a.label.toLowerCase().compareTo(b.label.toLowerCase());
     });
 
   List<AppInfo> get _shown => _order
-      .where((a) =>
-          _query.isEmpty ||
-          a.label.toLowerCase().contains(_query) ||
-          a.package.toLowerCase().contains(_query))
+      .where((a) => _showSystem || !a.essential || _blocked.contains(a.package))
+      .where(
+        (a) =>
+            _query.isEmpty ||
+            a.label.toLowerCase().contains(_query) ||
+            a.package.toLowerCase().contains(_query),
+      )
       .toList();
 
   void _set(Set<String> next) {
@@ -50,7 +58,20 @@ class _BlockedAppsScreenState extends State<BlockedAppsScreen> {
     final shown = _shown;
     final searching = _query.isNotEmpty;
     return Scaffold(
-      appBar: AppBar(title: const Text('Blocked apps')),
+      appBar: AppBar(
+        title: const Text('Blocked apps'),
+        actions: [
+          PopupMenuButton<void>(
+            itemBuilder: (context) => [
+              CheckedPopupMenuItem(
+                checked: _showSystem,
+                onTap: () => setState(() => _showSystem = !_showSystem),
+                child: const Text('Show system apps'),
+              ),
+            ],
+          ),
+        ],
+      ),
       body: SafeArea(
         top: false,
         child: Column(
@@ -91,9 +112,11 @@ class _BlockedAppsScreenState extends State<BlockedAppsScreen> {
                   TextButton(
                     onPressed: _blocked.isEmpty
                         ? null
-                        : () => _set(searching
-                            ? _blocked.difference(shown.map((a) => a.package).toSet())
-                            : <String>{}),
+                        : () => _set(
+                            searching
+                                ? _blocked.difference(shown.map((a) => a.package).toSet())
+                                : <String>{},
+                          ),
                     child: Text(searching ? 'Unselect shown' : 'Unselect all'),
                   ),
                 ],
@@ -105,8 +128,9 @@ class _BlockedAppsScreenState extends State<BlockedAppsScreen> {
                   ? Center(
                       child: Text(
                         'No apps match.',
-                        style: theme.textTheme.bodyMedium
-                            ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
                     )
                   : ListView.builder(
@@ -114,14 +138,27 @@ class _BlockedAppsScreenState extends State<BlockedAppsScreen> {
                       itemBuilder: (context, i) {
                         final a = shown[i];
                         return CheckboxListTile(
-                          secondary: Image.memory(
-                            a.icon,
-                            width: 40,
-                            height: 40,
-                            gaplessPlayback: true,
-                          ),
+                          secondary: a.icon == null
+                              ? const SizedBox(
+                                  width: 40,
+                                  height: 40,
+                                  child: Icon(Icons.apps, size: 32),
+                                )
+                              : Image.memory(
+                                  a.icon!,
+                                  width: 40,
+                                  height: 40,
+                                  gaplessPlayback: true,
+                                  errorBuilder: (_, _, _) => const SizedBox(
+                                    width: 40,
+                                    height: 40,
+                                    child: Icon(Icons.apps, size: 32),
+                                  ),
+                                ),
                           title: Text(a.label),
-                          subtitle: a.essential ? const Text('Not included in Select all') : null,
+                          subtitle: a.essential
+                              ? const Text('System app, not included in Select all')
+                              : null,
                           value: _blocked.contains(a.package),
                           onChanged: (on) => _set(
                             on == true

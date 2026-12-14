@@ -12,6 +12,7 @@ import android.provider.MediaStore
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
+import java.util.Calendar
 import java.util.concurrent.Executors
 
 /**
@@ -33,7 +34,8 @@ import java.util.concurrent.Executors
  * Every time a blocked app is opened is a fresh attempt: answers from an earlier,
  * abandoned attempt don't carry over.
  *
- * If the deck has nothing to study right now, the app is let through.
+ * If the deck has nothing to study right now, the app is let through. Outside the
+ * blocking hours (if set), nothing is gated.
  */
 class GateService : AccessibilityService() {
 
@@ -49,9 +51,11 @@ class GateService : AccessibilityService() {
      */
     private val unlockLaunchUntil = mutableMapOf<String, Long>()
     private val unlockAppeared = mutableSetOf<String>()
-    private val banner by lazy { Banner(this) }
+    private val banner by lazy { Banner(this, prefs) }
 
     private val recheck = Runnable { evaluate() }
+    /** Looks again when the blocking hours start, in case a blocked app is already open. */
+    private val scheduleStart = Runnable { evaluate() }
     private val relock = Runnable { evaluate() }
     private val endAttempt = Runnable {
         val visible = visibleApps()
@@ -82,7 +86,8 @@ class GateService : AccessibilityService() {
         registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
         // A new unlock period applies to apps already unlocked: shortened below the time
         // they've been unlocked, they lock right away (once off screen).
-        prefs.onUnlockSecondsChanged { main.post { evaluate() } }
+        // New blocking hours take effect at once too.
+        prefs.onTimingChanged { main.post { evaluate() } }
         evaluate()
     }
 
@@ -153,6 +158,7 @@ class GateService : AccessibilityService() {
     private fun evaluate() {
         val blocked = prefs.blocked
         if (blocked.isEmpty() || prefs.deckId == 0L) return
+        if (!scheduleAllowsBlocking()) return
         val visible = visibleApps()
         // Only system screens (notifications, share sheet, lock screen...): nobody has
         // left anything, and nothing new has opened.
@@ -163,6 +169,23 @@ class GateService : AccessibilityService() {
 
         val target = visible.firstOrNull { it in blocked && it !in unlocked } ?: return
         gate(target, ankiAlsoVisible = AnkiApi.PACKAGE in visible)
+    }
+
+    /**
+     * Whether now is within the blocking hours. Outside them nothing is gated; a check is
+     * set up for when they start again.
+     */
+    private fun scheduleAllowsBlocking(): Boolean {
+        main.removeCallbacks(scheduleStart)
+        val now = Calendar.getInstance()
+        val minute = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE)
+        if (prefs.blockingAt(minute)) return true
+        val untilStart = (prefs.scheduleStart - minute + GatePrefs.MINUTES_PER_DAY) %
+            GatePrefs.MINUTES_PER_DAY
+        val ms = untilStart * 60_000L - now.get(Calendar.SECOND) * 1000L -
+            now.get(Calendar.MILLISECOND) + 500L
+        main.postDelayed(scheduleStart, ms.coerceAtLeast(1000L))
+        return false
     }
 
     /**
@@ -253,7 +276,7 @@ class GateService : AccessibilityService() {
         val deckId = prefs.deckId
         val openAnki = {
             runCatching { startActivity(AnkiApi.reviewIntent(deckId)) }
-                .onFailure { say("Could not open AnkiDroid: ${it.message}") }
+                .onFailure { say("Could not open AnkiDroid: ${it.message}", always = true) }
         }
         if (ankiAlsoVisible) {
             // Split screen with Anki on the other side: leave split screen first, and only
@@ -349,7 +372,7 @@ class GateService : AccessibilityService() {
 
     // ---- Helpers ------------------------------------------------------------------------
 
-    /** e.g. `5 Good+ ratings left to unlock Discord.`, shown after every answer. */
+    /** e.g. `5 Good+ ratings left to unlock Discord.`, shown after every answer. Keep in step with progressText in gate_model.dart. */
     private fun progressText(pkg: String): String {
         val left = (prefs.required - prefs.answered).coerceAtLeast(1)
         val ratings = if (left == 1) "rating" else "ratings"
@@ -363,7 +386,9 @@ class GateService : AccessibilityService() {
         packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
     }.getOrDefault(pkg)
 
-    private fun say(text: String) {
+    /** Shows [text] in the popup, if it is turned on; errors ([always]) show regardless. */
+    private fun say(text: String, always: Boolean = false) {
+        if (!always && !prefs.showPopup) return
         main.post { runCatching { banner.show(text) }.onFailure { Log.w(TAG, "banner", it) } }
     }
 

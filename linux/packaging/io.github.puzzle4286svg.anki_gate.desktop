@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AnkiGate
+Comment=Block apps until you have answered your Anki cards
+Exec=@BIN@
+Icon=io.github.puzzle4286svg.anki_gate
+Categories=Education;Utility;
+StartupWMClass=io.github.puzzle4286svg.anki_gate
+Terminal=false

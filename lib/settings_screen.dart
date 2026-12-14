@@ -3,15 +3,35 @@ import 'package:flutter/services.dart';
 
 import 'app/app_settings.dart';
 import 'app/theme.dart';
+import 'native.dart' show Native;
 
 /// App version shown in About. Keep in step with pubspec.yaml.
-const appVersion = '0.5.1';
+const appVersion = '0.6.0';
 
-/// Theme choices and About.
-class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key, required this.settings});
+/// Theme choices, the progress popup and About.
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({
+    super.key,
+    required this.settings,
+    this.showPopup,
+    this.onShowPopupChanged,
+  });
 
   final AppSettings settings;
+
+  /// Whether the gate's progress popup is on; null hides the option (settings not
+  /// loaded yet).
+  final bool? showPopup;
+  final ValueChanged<bool>? onShowPopupChanged;
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  late bool? _showPopup = widget.showPopup;
+
+  AppSettings get settings => widget.settings;
 
   @override
   Widget build(BuildContext context) {
@@ -87,6 +107,19 @@ class SettingsScreen extends StatelessWidget {
                   ),
                 ),
               ],
+              if (_showPopup != null) ...[
+                const SizedBox(height: 32),
+                const SettingsHeading('Blocking'),
+                const SizedBox(height: 4),
+                _PopupSwitch(
+                  value: _showPopup!,
+                  onChanged: (v) {
+                    HapticFeedback.selectionClick();
+                    setState(() => _showPopup = v);
+                    widget.onShowPopupChanged?.call(v);
+                  },
+                ),
+              ],
               const SizedBox(height: 32),
               const Divider(),
               const ListTile(
@@ -100,6 +133,56 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Turns the gate's progress popup on or off, with a warning that it is the only
+/// sign that answers are being counted.
+class _PopupSwitch extends StatelessWidget {
+  const _PopupSwitch({required this.value, required this.onChanged});
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final where = Native.isDesktop ? 'banner at the top of the screen' : 'popup';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Progress popup'),
+          subtitle: Text('Shows how many cards are left after each answer, in a $where.'),
+          value: value,
+          onChanged: onChanged,
+        ),
+        const SizedBox(height: 4),
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(
+              Icons.warning_amber_rounded,
+              size: 18,
+              color: value ? scheme.onSurfaceVariant : scheme.error,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'The popup is the only sign that your answers are being counted. '
+                'With it off, nothing shows whether a card counted towards the unlock '
+                'until the app opens.',
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: value ? scheme.onSurfaceVariant : scheme.error,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
     );
   }
 }

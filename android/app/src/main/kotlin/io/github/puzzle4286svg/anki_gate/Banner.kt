@@ -19,7 +19,7 @@ import android.widget.TextView
  * notifications are off, while an accessibility overlay needs no extra permission.
  * It never takes touches, so it can't get in the way of answering.
  */
-class Banner(private val service: AccessibilityService) {
+class Banner(private val service: AccessibilityService, private val prefs: GatePrefs) {
 
     private val main = Handler(Looper.getMainLooper())
     private val wm = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -29,6 +29,11 @@ class Banner(private val service: AccessibilityService) {
     fun show(text: String) {
         val v = view ?: create().also { view = it }
         v.text = text
+        // In the colours of AnkiGate's theme, slightly see-through.
+        v.setTextColor(prefs.bannerText)
+        (v.background as GradientDrawable).setColor(
+            (prefs.bannerBackground and 0x00FFFFFF) or (0xF5 shl 24)
+        )
         main.removeCallbacks(hide)
         main.postDelayed(hide, SHOW_MS)
     }
@@ -46,7 +51,6 @@ class Banner(private val service: AccessibilityService) {
             ).toInt()
         }
         val v = TextView(service).apply {
-            setTextColor(0xFFFFFFFF.toInt())
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
             // Always one line: too long a message is cut off with "…" rather than wrapped.
             isSingleLine = true
@@ -55,7 +59,6 @@ class Banner(private val service: AccessibilityService) {
             setPadding(dp(12f), dp(5f), dp(12f), dp(5f))
             background = GradientDrawable().apply {
                 cornerRadius = dp(14f).toFloat()
-                setColor(0xE600796B.toInt()) // teal, slightly see-through
             }
             elevation = dp(6f).toFloat()
         }

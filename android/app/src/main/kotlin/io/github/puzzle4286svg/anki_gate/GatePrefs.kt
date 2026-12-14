@@ -48,16 +48,52 @@ class GatePrefs(ctx: Context) {
         get() = p.getInt("unlockSeconds", DEFAULT_UNLOCK_SECONDS)
         set(v) = p.edit().putInt("unlockSeconds", v.coerceIn(0, MAX_UNLOCK_SECONDS)).apply()
 
+    /**
+     * Blocking hours: off blocks all day. Start and end are minutes after midnight; an end
+     * before the start runs past midnight, equal times block all day.
+     */
+    var scheduleOn: Boolean
+        get() = p.getBoolean("scheduleOn", false)
+        set(v) = p.edit().putBoolean("scheduleOn", v).apply()
+    var scheduleStart: Int
+        get() = p.getInt("scheduleStart", 9 * 60)
+        set(v) = p.edit().putInt("scheduleStart", v.coerceIn(0, MINUTES_PER_DAY - 1)).apply()
+    var scheduleEnd: Int
+        get() = p.getInt("scheduleEnd", 17 * 60)
+        set(v) = p.edit().putInt("scheduleEnd", v.coerceIn(0, MINUTES_PER_DAY - 1)).apply()
+
+    /** Whether the progress / unlocked popup is shown. */
+    var showPopup: Boolean
+        get() = p.getBoolean("showPopup", true)
+        set(v) = p.edit().putBoolean("showPopup", v).apply()
+
+    /** The popup's colours (ARGB), from the app's theme. */
+    var bannerBackground: Int
+        get() = p.getInt("bannerBackground", 0xFF00796B.toInt())
+        set(v) = p.edit().putInt("bannerBackground", v).apply()
+    var bannerText: Int
+        get() = p.getInt("bannerText", 0xFFFFFFFF.toInt())
+        set(v) = p.edit().putInt("bannerText", v).apply()
+
     fun counts(ease: Int) = ease >= minEase
+
+    /** Whether apps are blocked at [minuteOfDay] (0 = midnight). */
+    fun blockingAt(minuteOfDay: Int): Boolean {
+        val start = scheduleStart
+        val end = scheduleEnd
+        if (!scheduleOn || start == end) return true
+        return if (start < end) minuteOfDay in start until end
+        else minuteOfDay >= start || minuteOfDay < end
+    }
 
     /** Kept here: SharedPreferences only holds its listeners weakly. */
     private var periodListener: SharedPreferences.OnSharedPreferenceChangeListener? = null
 
-    /** Calls [block] whenever [unlockSeconds] is changed (from the settings screen). */
-    fun onUnlockSecondsChanged(block: () -> Unit) {
+    /** Calls [block] whenever the unlock period or the hours change (from the settings screen). */
+    fun onTimingChanged(block: () -> Unit) {
         periodListener?.let(p::unregisterOnSharedPreferenceChangeListener)
         periodListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key == "unlockSeconds") block()
+            if (key in WATCHED_KEYS) block()
         }.also(p::registerOnSharedPreferenceChangeListener)
     }
 
@@ -104,6 +140,8 @@ class GatePrefs(ctx: Context) {
 
     companion object {
         const val DEFAULT_UNLOCK_SECONDS = 5 * 60
+        const val MINUTES_PER_DAY = 24 * 60
+        private val WATCHED_KEYS = setOf("unlockSeconds", "scheduleOn", "scheduleStart", "scheduleEnd")
 
         /** 99h 59m 59s, the most the h/m/s picker can show. */
         const val MAX_UNLOCK_SECONDS = 99 * 3600 + 59 * 60 + 59

@@ -36,30 +36,45 @@ class _UnlockPeriodDialogState extends State<UnlockPeriodDialog> {
     final total = _total;
     return AlertDialog(
       title: const Text('Unlock period'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(child: _field(_h, 'h', 99, autofocus: true)),
-              const SizedBox(width: 12),
-              Expanded(child: _field(_m, 'm', 59)),
-              const SizedBox(width: 12),
-              Expanded(child: _field(_s, 's', 59)),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text(
-            total == 0
-                ? 'Locked again as soon as you leave the app.'
-                : 'For ${formatDuration(total)} after unlocking, you can leave and reopen '
-                      'the app without cards. After that, it locks when you leave it.',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+      content: SizedBox(
+        width: 340,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(child: _field(_h, 'h', 99, autofocus: true)),
+                const SizedBox(width: 12),
+                Expanded(child: _field(_m, 'm', 59)),
+                const SizedBox(width: 12),
+                Expanded(child: _field(_s, 's', 59)),
+              ],
             ),
-          ),
-        ],
+            const SizedBox(height: 16),
+            // Sized by the longest text it can show, so the dialog never changes size.
+            Stack(
+              children: [
+                Visibility(
+                  visible: false,
+                  maintainSize: true,
+                  maintainAnimation: true,
+                  maintainState: true,
+                  child: _note(context, _periodText(maxUnlockSeconds)),
+                ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  child: _note(
+                    context,
+                    total == 0 ? 'Locked again as soon as you leave the app.' : _periodText(total),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
@@ -67,6 +82,17 @@ class _UnlockPeriodDialogState extends State<UnlockPeriodDialog> {
       ],
     );
   }
+
+  static String _periodText(int seconds) =>
+      'For ${formatDuration(seconds)} after unlocking, you can leave and reopen the app '
+      'without cards. After that, it locks when you leave it.';
+
+  Widget _note(BuildContext context, String text) => Text(
+    text,
+    style: Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+  );
 
   Widget _field(TextEditingController c, String unit, int max, {bool autofocus = false}) {
     return TextField(

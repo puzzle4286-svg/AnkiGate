@@ -1,0 +1,8 @@
+{
+  "uuid": "anki-gate@puzzle4286svg.github.io",
+  "name": "AnkiGate window tracking",
+  "description": "Lets AnkiGate see which app window you open, minimize blocked apps and show Anki maximized and the progress banner. Does nothing on its own.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "url": "https://github.com/puzzle4286-svg/AnkiGate",
+  "version": 3
+}
