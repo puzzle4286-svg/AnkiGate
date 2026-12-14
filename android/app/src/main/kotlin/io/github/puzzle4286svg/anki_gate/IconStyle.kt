@@ -3,6 +3,7 @@ package io.github.puzzle4286svg.anki_gate
 import android.content.ComponentName
 import android.content.Context
 import android.content.pm.PackageManager
+import android.util.Log
 
 /**
  * Switches the launcher icon to match the app style (Flat, Neon, Grayscale) by enabling
@@ -25,9 +26,17 @@ object IconStyle {
         if (style in ALIASES) pending = style
     }
 
+    /**
+     * Never throws: a launcher icon that can't be switched must not take the app down,
+     * and with it the gate, which runs in the same process.
+     */
     fun applyPending(ctx: Context) {
         val style = pending ?: return
         pending = null
+        runCatching { apply(ctx, style) }.onFailure { Log.w("AnkiGate", "icon style", it) }
+    }
+
+    private fun apply(ctx: Context, style: String) {
         val pm = ctx.packageManager
         // Enable the new entry first, so there is never a moment without a launcher icon.
         val order = ALIASES.entries.sortedBy { it.key != style }
@@ -44,8 +53,14 @@ object IconStyle {
         }
     }
 
+    /**
+     * The aliases are named in the manifest relative to the code's namespace, which stays
+     * the same when the app id differs (dev builds). It is spelled out here: in release
+     * builds R8 renames this class's package, so it can't be read from the class.
+     */
+    private const val NAMESPACE = "io.github.puzzle4286svg.anki_gate"
+
     private fun component(ctx: Context, alias: String) =
-        // Class names stay in the code's package even when the app id differs (dev builds).
-        ComponentName(ctx.packageName, IconStyle::class.java.`package`!!.name + alias)
+        ComponentName(ctx.packageName, NAMESPACE + alias)
 
 }
