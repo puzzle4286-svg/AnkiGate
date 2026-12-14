@@ -95,8 +95,9 @@ Or download `anki_gate-linux-x64.tar.gz` from Releases, unpack it and run
 `./install.sh` in the `anki_gate` folder. `bash ~/.local/share/anki_gate/install.sh
 --uninstall` removes it again (your settings stay).
 
-**Updates:** when a newer release is on GitHub, AnkiGate says so when it starts; **Update**
-installs it and restarts the app. Running the install command again updates too.
+**Updates:** when a newer release is on GitHub, a notification says so (checked shortly
+after login and twice a day), and AnkiGate offers it when you open it: **Update** installs
+it and restarts the app. Running the install command again updates too.
 
 Open AnkiGate and tap **Turn on blocking**: this starts the gate, adds it to
 your login items and, on GNOME, installs AnkiGate's small GNOME Shell extension. GNOME
@@ -164,10 +165,20 @@ This builds the app and the gate daemon (`bin/anki_gate_daemon.dart`, plain Dart
 packs them with `install.sh` into `build/linux/dist/`: `anki_gate-linux-x64.tar.gz`, its
 `.sha256` and `install.sh`. `linux/packaging/install.sh` installs that build directly.
 
-Releasing: publish the GitHub release as before (with the APK, tag `vX.Y.Z`). The
-**Linux release** workflow (`.github/workflows/linux-release.yml`) then builds and
-attaches the Linux files, and installed copies offer the update. For an existing
-release, run the workflow by hand with its tag.
+Releasing:
+
+1. Bump the version in `pubspec.yaml` and `lib/app_version.dart` (a test checks they
+   match), commit and push.
+2. Publish the GitHub release as before, with the APK and the tag `vX.Y.Z` for that
+   version.
+3. The **Linux release** workflow (`.github/workflows/linux-release.yml`) builds the
+   Linux version, attaches it and adds the Linux install steps to the release notes. It
+   stops if the tag doesn't match the version.
+
+Installed copies then see the update: the gate checks shortly after login and twice a
+day and shows a notification once per version, and opening AnkiGate offers **Update**.
+To redo an existing release, run the workflow by hand with its tag; without a tag it
+only test-builds.
 
 The settings UI is Flutter (`lib/`). The gate itself is native Kotlin
 (`android/app/src/main/kotlin/…`): `GateService.kt` (the Accessibility service),

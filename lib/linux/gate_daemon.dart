@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../app_version.dart';
 import '../gate_model.dart';
 import 'anki_connect.dart';
 import 'desktop_apps.dart';
 import 'gate_files.dart';
 import 'processes.dart';
+import 'release_check.dart';
 import 'window_tracker.dart';
 
 /// The Linux gate.
@@ -77,6 +79,7 @@ class GateDaemon {
 
   void start() {
     _loadState();
+    _watchForUpdates();
     // Apps left paused by a daemon that was killed: resume them; whatever is still
     // locked is paused again on the first tick.
     for (final pid in _frozen.keys) {
@@ -99,6 +102,7 @@ class GateDaemon {
   /// Resumes everything paused, so nothing is left frozen without the gate running.
   Future<void> stop() async {
     _timer?.cancel();
+    _updateTimer?.cancel();
     await _changes?.cancel();
     _thawAll();
     _saveState();
@@ -477,6 +481,7 @@ class GateDaemon {
         (u['leftAt'] as num?)?.toInt() ?? 0,
       );
     }
+    _updateNotified = m['updateNotified'] as String?;
     final frozen = m['frozen'] as Map? ?? const {};
     for (final e in frozen.entries) {
       final pid = int.tryParse(e.key as String);
@@ -496,6 +501,7 @@ class GateDaemon {
         for (final e in _unlocks.entries) e.key: {'at': e.value.at, 'leftAt': e.value.leftAt},
       },
       'frozen': {for (final e in _frozen.entries) '${e.key}': e.value},
+      'updateNotified': _updateNotified,
     };
     final key = state.toString();
     if (key == _lastSaved) return;
@@ -505,6 +511,36 @@ class GateDaemon {
     } catch (e) {
       stderr.writeln('anki_gate: could not save state: $e');
     }
+  }
+
+  // ---- Updates ------------------------------------------------------------------------
+
+  Timer? _updateTimer;
+
+  /// The newest version a notification was shown for, so each one is announced once.
+  String? _updateNotified;
+
+  static const _firstUpdateCheck = Duration(minutes: 2);
+  static const _updateCheckEvery = Duration(hours: 12);
+
+  /// When AnkiGate was installed with install.sh (which updates it), checks GitHub for
+  /// a newer release shortly after starting and then twice a day, and announces each
+  /// new version once in a desktop notification. Opening AnkiGate offers to install it.
+  void _watchForUpdates() {
+    final dir = File(Platform.resolvedExecutable).parent.path;
+    if (!File('$dir/install.sh').existsSync()) return; // A build run from the source tree.
+    Future<void> check() async {
+      final latest = await ReleaseCheck.newerThan(appVersion);
+      if (latest == null || latest == _updateNotified) return;
+      _updateNotified = latest;
+      _saveState();
+      await _notifier.show('AnkiGate $latest is available. Open AnkiGate to update.', keep: true);
+    }
+
+    _updateTimer = Timer(_firstUpdateCheck, () {
+      unawaited(check());
+      _updateTimer = Timer.periodic(_updateCheckEvery, (_) => unawaited(check()));
+    });
   }
 
   static bool _sameSet(Set<String> a, Set<String> b) => a.length == b.length && a.containsAll(b);
@@ -526,7 +562,9 @@ class _Unlock {
 class Notifier {
   int _id = 0;
 
-  Future<void> show(String text) async {
+  /// Shows [text]. Normally it replaces the last notification and goes away after a
+  /// few seconds; with [keep] it stands on its own and stays until dismissed.
+  Future<void> show(String text, {bool keep = false}) async {
     try {
       final r = await Process.run('gdbus', [
         'call',
@@ -538,17 +576,17 @@ class Notifier {
         '--method',
         'org.freedesktop.Notifications.Notify',
         'AnkiGate',
-        '$_id',
-        'anki',
+        keep ? '0' : '$_id',
+        keep ? 'io.github.puzzle4286svg.anki_gate' : 'anki',
         'AnkiGate',
         text,
         '[]',
         '{}',
-        '3000',
+        keep ? '0' : '3000',
       ]);
       final id = RegExp(r'uint32 (\d+)').firstMatch(r.stdout as String)?.group(1);
       if (r.exitCode == 0 && id != null) {
-        _id = int.parse(id);
+        if (!keep) _id = int.parse(id);
         return;
       }
     } catch (_) {}
@@ -557,7 +595,7 @@ class Notifier {
         '-a',
         'AnkiGate',
         '-t',
-        '3000',
+        keep ? '0' : '3000',
         'AnkiGate',
         text,
       ]);

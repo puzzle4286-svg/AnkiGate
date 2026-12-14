@@ -1,7 +1,10 @@
 # Adds the Linux build to a GitHub release as soon as it is published (e.g. by
-# `gh release create v0.6.0 AnkiGate-v0.6.0.apk …`). Installed copies of AnkiGate find
+# `gh release create v0.7.0 AnkiGate-v0.7.0.apk …`). Installed copies of AnkiGate find
 # it there and offer to update.
-# Re-run for an existing release: Actions → Linux release → Run workflow.
+#
+# Run it by hand (Actions → Linux release → Run workflow) with a tag to redo an existing
+# release, or without one to only check that the Linux build works (the files are then
+# kept as a workflow artifact, not released).
 name: Linux release
 
 on:
@@ -10,8 +13,8 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Release tag, e.g. v0.6.0
-        required: true
+        description: Release tag, e.g. v0.7.0 (empty = test build only)
+        required: false
 
 permissions:
   contents: write
@@ -25,7 +28,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.TAG }}
+          ref: ${{ env.TAG || github.ref }}
+
+      # Installed copies compare the tag with their own version: a tag that doesn't
+      # match pubspec.yaml would make them offer the same "update" again and again.
+      - name: Check the tag matches the app version
+        if: env.TAG != ''
+        run: |
+          version="$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')"
+          if [[ "${TAG#v}" != "$version" ]]; then
+            echo "::error::Tag $TAG doesn't match version $version in pubspec.yaml. Bump the version (pubspec.yaml and lib/app_version.dart) and release again."
+            exit 1
+          fi
 
       - name: Install build tools
         run: |
@@ -41,5 +55,30 @@ jobs:
       - name: Build and pack
         run: bash tool/build_linux.sh
 
+      - name: Keep the test build
+        if: env.TAG == ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: anki_gate-linux
+          path: build/linux/dist/
+
       - name: Attach to the release
+        if: env.TAG != ''
         run: gh release upload "$TAG" build/linux/dist/* --clobber
+
+      - name: Add Linux install steps to the release notes
+        if: env.TAG != ''
+        run: |
+          notes="$(gh release view "$TAG" --json body -q .body)"
+          if ! grep -q "releases/latest/download/install.sh" <<<"$notes"; then
+            printf '%s\n\n%s\n' "$notes" "$(cat <<'EOF'
+          ### Linux
+          Install or update (for your user, no root needed):
+          ```bash
+          curl -fsSL https://github.com/puzzle4286-svg/AnkiGate/releases/latest/download/install.sh | bash
+          ```
+          Already installed? AnkiGate offers this update by itself.
+          EOF
+            )" | sed 's/^          //' > notes.md
+            gh release edit "$TAG" --notes-file notes.md
+          fi
