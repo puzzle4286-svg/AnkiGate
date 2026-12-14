@@ -32,8 +32,8 @@ stop_gate() {
 if [[ "${1:-}" == "--uninstall" ]]; then
   stop_gate
   rm -rf "$dest"
-  rm -f "$data/applications/$id.desktop" "$data/icons/hicolor/192x192/apps/$id.png" \
-    "$config/autostart/$id.daemon.desktop"
+  rm -f "$data/applications/$id.desktop" "$config/autostart/$id.daemon.desktop" \
+    "$data"/icons/hicolor/*/apps/"$id".png "$data/icons/hicolor/scalable/apps/$id.svg"
   gnome-extensions disable anki-gate@puzzle4286svg.github.io 2>/dev/null || true
   rm -rf "$data/gnome-shell/extensions/anki-gate@puzzle4286svg.github.io"
   echo "AnkiGate removed. Settings are kept in $config/anki_gate."
@@ -42,9 +42,15 @@ fi
 
 stop_gate
 rm -rf "$dest"
-mkdir -p "$dest" "$data/applications" "$data/icons/hicolor/192x192/apps"
+mkdir -p "$dest" "$data/applications" "$data/icons/hicolor/scalable/apps"
 cp -r "$bundle/." "$dest/"
-cp "$here/$id.png" "$data/icons/hicolor/192x192/apps/$id.png"
+# The icon as SVG plus a PNG per size, so it is drawn smoothly at every size.
+cp "$here/$id.svg" "$data/icons/hicolor/scalable/apps/$id.svg"
+for png in "$here"/icons/*.png; do
+  size="$(basename "$png" .png)"
+  mkdir -p "$data/icons/hicolor/${size}x${size}/apps"
+  cp "$png" "$data/icons/hicolor/${size}x${size}/apps/$id.png"
+done
 sed "s|@BIN@|$dest/anki_gate|" "$here/$id.desktop" > "$data/applications/$id.desktop"
 # Update AnkiGate's GNOME Shell extension if it was installed before.
 ext="$data/gnome-shell/extensions/anki-gate@puzzle4286svg.github.io"
@@ -56,4 +62,7 @@ if [[ -f "$config/autostart/$id.daemon.desktop" ]]; then
   setsid "$dest/anki_gate_daemon" >/dev/null 2>&1 < /dev/null &
 fi
 update-desktop-database "$data/applications" 2>/dev/null || true
+if [[ -f "$data/icons/hicolor/icon-theme.cache" ]]; then
+  gtk-update-icon-cache -q -t "$data/icons/hicolor" 2>/dev/null || true
+fi
 echo "AnkiGate installed. Open it from your app launcher."

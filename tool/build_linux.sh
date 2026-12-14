@@ -17,7 +17,7 @@ stage="build/linux/$name"
 rm -rf "$stage"
 mkdir -p "$stage"
 cp -r "$bundle" "$stage/bundle"
-cp linux/packaging/install.sh linux/packaging/io.github.puzzle4286svg.anki_gate.desktop \
-  linux/packaging/io.github.puzzle4286svg.anki_gate.png "$stage/"
+cp -r linux/packaging/install.sh linux/packaging/io.github.puzzle4286svg.anki_gate.desktop \
+  linux/packaging/io.github.puzzle4286svg.anki_gate.svg linux/packaging/icons "$stage/"
 tar -C build/linux -czf "build/linux/$name.tar.gz" "$name"
 echo "Built build/linux/$name.tar.gz"
