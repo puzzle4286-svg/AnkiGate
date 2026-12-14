@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-
 /// The blocking hours as chosen in [ScheduleDialog].
 typedef Schedule = ({bool on, int start, int end});
 

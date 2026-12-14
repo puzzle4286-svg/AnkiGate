@@ -24,6 +24,10 @@ const IFACE = `<node>
       <arg type="b" direction="out" name="shown"/>
     </method>
     <method name="Banner"><arg type="s" direction="in" name="text"/></method>
+    <method name="ShowBanner">
+      <arg type="s" direction="in" name="text"/>
+      <arg type="a{sv}" direction="in" name="options"/>
+    </method>
     <method name="BannerStyled">
       <arg type="s" direction="in" name="text"/>
       <arg type="s" direction="in" name="background"/>
@@ -51,6 +55,7 @@ function maximizeWindow(w) {
 }
 
 const BANNER_MS = 3500;
+const MARGIN = 16;
 const DEFAULT_BACKGROUND = 'rgba(0, 121, 107, 0.96)';
 const DEFAULT_COLOR = 'white';
 
@@ -65,7 +70,11 @@ class Banner {
         this._hide = 0;
     }
 
-    show(text, background = DEFAULT_BACKGROUND, color = DEFAULT_COLOR) {
+    /**
+     * Shows [text]. [x] and [y] place the banner's centre as fractions of the primary
+     * monitor; without them it sits centred near the top.
+     */
+    show(text, background = DEFAULT_BACKGROUND, color = DEFAULT_COLOR, x = null, y = null) {
         if (!this._label) {
             this._label = new St.Label({
                 reactive: false,
@@ -83,11 +92,19 @@ class Banner {
         const monitor = Main.layoutManager.primaryMonitor;
         label.set_width(-1);
         const [, natural] = label.get_preferred_width(-1);
-        const width = Math.min(natural, monitor.width - 64);
+        const width = Math.min(natural, monitor.width - 2 * MARGIN);
         label.set_width(width);
-        label.set_position(
-            Math.round(monitor.x + (monitor.width - width) / 2),
-            monitor.y + Main.panel.height + 96);
+        const [, height] = label.get_preferred_height(width);
+        // The centre at the fraction, keeping the whole banner on the monitor.
+        const place = (fraction, size, length) => {
+            const max = length - size - MARGIN;
+            if (max < MARGIN)
+                return (length - size) / 2;
+            return Math.min(Math.max(fraction * length - size / 2, MARGIN), max);
+        };
+        const left = x === null ? (monitor.width - width) / 2 : place(x, width, monitor.width);
+        const top = y === null ? Main.panel.height + 96 : place(y, height, monitor.height);
+        label.set_position(Math.round(monitor.x + left), Math.round(monitor.y + top));
         label.remove_all_transitions();
         label.ease({opacity: 255, duration: 150, mode: Clutter.AnimationMode.EASE_OUT_QUAD});
         if (this._hide)
@@ -165,6 +182,25 @@ class Service {
 
     Banner(text) {
         this._banner.show(text);
+    }
+
+    ShowBanner(text, options) {
+        const get = (key, type) => {
+            const v = options[key];
+            if (!v)
+                return null;
+            const value = v.deepUnpack ? v.deepUnpack() : v;
+            return typeof value === type ? value : null;
+        };
+        const ok = v => v !== null && /^(rgba?\([\d.,\s]+\)|[a-z]+)$/.test(v);
+        const fraction = v => v !== null && Number.isFinite(v) ? Math.min(Math.max(v, 0), 1) : null;
+        const background = get('background', 'string');
+        const color = get('color', 'string');
+        this._banner.show(text,
+            ok(background) ? background : DEFAULT_BACKGROUND,
+            ok(color) ? color : DEFAULT_COLOR,
+            fraction(get('x', 'number')),
+            fraction(get('y', 'number')));
     }
 
     BannerStyled(text, background, color) {

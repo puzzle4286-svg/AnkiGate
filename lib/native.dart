@@ -32,6 +32,11 @@ class Native {
   /// Android: opens Accessibility settings. Linux: starts the gate daemon, also at login.
   static Future<void> enableBlocking() => _backend.enableBlocking();
 
+  /// Linux (GNOME): the popup can't be moved yet, because GNOME is still running the
+  /// window-tracking extension from before an update (until the next login).
+  static Future<bool> popupPlacementPending() =>
+      _backend.popupPlacementPending().catchError((_) => false);
+
   /// Linux: starts Anki (needed for AnkiConnect).
   static Future<void> openAnki() => _backend.openAnki();
   static Future<List<Deck>> decks() => _backend.decks();
@@ -45,6 +50,7 @@ abstract class NativeBackend {
   Future<bool> requestAnkiPermission();
   Future<void> setIconStyle(String style);
   Future<void> setBannerColors(int background, int text);
+  Future<bool> popupPlacementPending();
   Future<void> enableBlocking();
   Future<void> openAnki();
   Future<List<Deck>> decks();
@@ -76,6 +82,9 @@ class _AndroidBackend implements NativeBackend {
   @override
   Future<void> setBannerColors(int background, int text) =>
       _channel.invokeMethod('setBannerColors', {'background': background, 'text': text});
+
+  @override
+  Future<bool> popupPlacementPending() async => false;
 
   @override
   Future<void> enableBlocking() => _channel.invokeMethod('openAccessibilitySettings');

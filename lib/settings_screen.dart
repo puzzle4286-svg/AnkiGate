@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 
 import 'app/app_settings.dart';
 import 'app/theme.dart';
-import 'native.dart' show Native;
+import 'popup_position_screen.dart';
 
 /// App version shown in About. Keep in step with pubspec.yaml.
 const appVersion = '0.6.0';
@@ -15,6 +15,8 @@ class SettingsScreen extends StatefulWidget {
     required this.settings,
     this.showPopup,
     this.onShowPopupChanged,
+    this.popupPosition,
+    this.onPopupPositionChanged,
   });
 
   final AppSettings settings;
@@ -24,12 +26,17 @@ class SettingsScreen extends StatefulWidget {
   final bool? showPopup;
   final ValueChanged<bool>? onShowPopupChanged;
 
+  /// Where the popup appears, as fractions of the screen (see GateSettings.popupX).
+  final Offset? popupPosition;
+  final ValueChanged<Offset>? onPopupPositionChanged;
+
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
   late bool? _showPopup = widget.showPopup;
+  late Offset? _popupPosition = widget.popupPosition;
 
   AppSettings get settings => widget.settings;
 
@@ -119,6 +126,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     widget.onShowPopupChanged?.call(v);
                   },
                 ),
+                if (_popupPosition != null)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    enabled: _showPopup!,
+                    leading: const Icon(Icons.open_with),
+                    title: const Text('Popup position'),
+                    subtitle: const Text('Drag it to where it should appear on the screen.'),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => PopupPositionScreen(
+                          initial: _popupPosition!,
+                          onChanged: (p) {
+                            setState(() => _popupPosition = p);
+                            widget.onPopupPositionChanged?.call(p);
+                          },
+                        ),
+                      ),
+                    ),
+                  ),
               ],
               const SizedBox(height: 32),
               const Divider(),
@@ -149,14 +177,13 @@ class _PopupSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final where = Native.isDesktop ? 'banner at the top of the screen' : 'popup';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SwitchListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Progress popup'),
-          subtitle: Text('Shows how many cards are left after each answer, in a $where.'),
+          subtitle: const Text('Shows how many cards are left after each answer.'),
           value: value,
           onChanged: onChanged,
         ),

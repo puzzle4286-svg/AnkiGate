@@ -28,6 +28,8 @@ class GateSettings {
     this.scheduleStart = defaultScheduleStart,
     this.scheduleEnd = defaultScheduleEnd,
     this.showPopup = true,
+    this.popupX = defaultPopupX,
+    this.popupY = defaultPopupY,
   });
 
   int deckId;
@@ -55,6 +57,11 @@ class GateSettings {
   /// answers are being counted.
   bool showPopup;
 
+  /// Where the popup's centre sits, as a fraction of the screen's width and height
+  /// (0, 0 top left). The popup is kept fully on screen.
+  double popupX;
+  double popupY;
+
   bool blockingAt(DateTime t) => isInSchedule(scheduleOn, scheduleStart, scheduleEnd, t);
 
   Map<String, Object> toJson() => {
@@ -68,6 +75,8 @@ class GateSettings {
     'scheduleStart': scheduleStart,
     'scheduleEnd': scheduleEnd,
     'showPopup': showPopup,
+    'popupX': popupX,
+    'popupY': popupY,
   };
 
   factory GateSettings.fromJson(Map<dynamic, dynamic> m) => GateSettings(
@@ -81,11 +90,22 @@ class GateSettings {
     scheduleStart: _minute(m['scheduleStart'], defaultScheduleStart),
     scheduleEnd: _minute(m['scheduleEnd'], defaultScheduleEnd),
     showPopup: m['showPopup'] as bool? ?? true,
+    popupX: _fraction(m['popupX'], defaultPopupX),
+    popupY: _fraction(m['popupY'], defaultPopupY),
   );
+
+  static double _fraction(Object? v, double fallback) {
+    final d = (v as num?)?.toDouble() ?? fallback;
+    return d.isFinite ? d.clamp(0.0, 1.0) : fallback;
+  }
 
   static int _minute(Object? v, int fallback) =>
       ((v as num?)?.toInt() ?? fallback).clamp(0, minutesPerDay - 1);
 }
+
+/// The popup's default place: centred, near the top.
+const defaultPopupX = 0.5;
+const defaultPopupY = 0.12;
 
 const minutesPerDay = 24 * 60;
 const defaultScheduleStart = 9 * 60;

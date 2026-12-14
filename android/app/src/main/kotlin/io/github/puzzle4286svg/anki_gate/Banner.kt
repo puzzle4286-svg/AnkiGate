@@ -9,6 +9,7 @@ import android.os.Looper
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.View
 import android.view.WindowManager
 import android.widget.TextView
 
@@ -24,6 +25,7 @@ class Banner(private val service: AccessibilityService, private val prefs: GateP
     private val main = Handler(Looper.getMainLooper())
     private val wm = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var view: TextView? = null
+    private var params: WindowManager.LayoutParams? = null
     private val hide = Runnable { remove() }
 
     fun show(text: String) {
@@ -34,6 +36,7 @@ class Banner(private val service: AccessibilityService, private val prefs: GateP
         (v.background as GradientDrawable).setColor(
             (prefs.bannerBackground and 0x00FFFFFF) or (0xF5 shl 24)
         )
+        place(v)
         main.removeCallbacks(hide)
         main.postDelayed(hide, SHOW_MS)
     }
@@ -42,6 +45,7 @@ class Banner(private val service: AccessibilityService, private val prefs: GateP
         main.removeCallbacks(hide)
         view?.let { runCatching { wm.removeView(it) } }
         view = null
+        params = null
     }
 
     private fun create(): TextView {
@@ -71,14 +75,41 @@ class Banner(private val service: AccessibilityService, private val prefs: GateP
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
             PixelFormat.TRANSLUCENT,
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = dp(112f) // below AnkiDroid's toolbar, clear of the card counts and undo
+            gravity = Gravity.TOP or Gravity.START
         }
+        this.params = params
         wm.addView(v, params)
         return v
     }
 
+    /**
+     * Puts the popup's centre where the user chose in Settings (fractions of the
+     * screen), keeping it [MARGIN_DP] clear of the edges.
+     */
+    private fun place(v: TextView) {
+        val p = params ?: return
+        val metrics = service.resources.displayMetrics
+        val w = metrics.widthPixels
+        val h = metrics.heightPixels
+        val margin = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP, MARGIN_DP, metrics
+        ).toInt()
+        v.measure(
+            View.MeasureSpec.makeMeasureSpec(w - 2 * margin, View.MeasureSpec.AT_MOST),
+            View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED),
+        )
+        fun edge(fraction: Float, size: Int, screen: Int): Int {
+            val max = screen - size - margin
+            return if (max < margin) (screen - size) / 2
+            else (fraction * screen - size / 2f).toInt().coerceIn(margin, max)
+        }
+        p.x = edge(prefs.popupX, v.measuredWidth, w)
+        p.y = edge(prefs.popupY, v.measuredHeight, h)
+        runCatching { wm.updateViewLayout(v, p) }
+    }
+
     private companion object {
         const val SHOW_MS = 2500L
+        const val MARGIN_DP = 16f
     }
 }

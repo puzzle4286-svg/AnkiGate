@@ -159,6 +159,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         settings: widget.appSettings,
         showPopup: _settings?.showPopup,
         onShowPopupChanged: (v) => _update((s) => s.showPopup = v),
+        popupPosition: _settings == null ? null : Offset(_settings!.popupX, _settings!.popupY),
+        onPopupPositionChanged: (p) => _update(
+          (s) => s
+            ..popupX = p.dx
+            ..popupY = p.dy,
+        ),
       ),
     ),
   );

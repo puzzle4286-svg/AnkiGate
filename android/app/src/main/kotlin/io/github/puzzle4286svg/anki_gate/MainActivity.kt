@@ -80,6 +80,8 @@ class MainActivity : FlutterActivity() {
                             "scheduleStart" to prefs.scheduleStart,
                             "scheduleEnd" to prefs.scheduleEnd,
                             "showPopup" to prefs.showPopup,
+                            "popupX" to prefs.popupX.toDouble(),
+                            "popupY" to prefs.popupY.toDouble(),
                         )
                     )
 
@@ -94,6 +96,8 @@ class MainActivity : FlutterActivity() {
                         call.argument<Int>("scheduleStart")?.let { prefs.scheduleStart = it }
                         call.argument<Int>("scheduleEnd")?.let { prefs.scheduleEnd = it }
                         call.argument<Boolean>("showPopup")?.let { prefs.showPopup = it }
+                        call.argument<Number>("popupX")?.let { prefs.popupX = it.toFloat() }
+                        call.argument<Number>("popupY")?.let { prefs.popupY = it.toFloat() }
                         result.success(null)
                     }
 

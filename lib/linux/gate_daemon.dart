@@ -441,7 +441,12 @@ class GateDaemon {
     if (!always && !_settings.showPopup) return;
     unawaited(() async {
       final tracker = _tracker;
-      if (tracker != null && await tracker.banner(text, colors: GateFiles.readBannerColors())) {
+      if (tracker != null &&
+          await tracker.banner(
+            text,
+            colors: GateFiles.readBannerColors(),
+            position: (_settings.popupX, _settings.popupY),
+          )) {
         return;
       }
       await _notifier.show(text);

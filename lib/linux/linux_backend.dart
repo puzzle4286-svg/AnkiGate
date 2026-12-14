@@ -33,6 +33,17 @@ class LinuxBackend implements NativeBackend {
     }
   }
 
+  @override
+  Future<bool> popupPlacementPending() async {
+    if (!WindowTracker.isGnome) return false;
+    final t = WindowTracker();
+    try {
+      return await t.supports('ShowBanner') == false;
+    } finally {
+      await t.close();
+    }
+  }
+
   static Future<bool> _trackerRunning() async {
     try {
       final t = WindowTracker();

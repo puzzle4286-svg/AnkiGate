@@ -67,6 +67,17 @@ class GatePrefs(ctx: Context) {
         get() = p.getBoolean("showPopup", true)
         set(v) = p.edit().putBoolean("showPopup", v).apply()
 
+    /**
+     * Where the popup's centre sits, as a fraction of the screen's width and height
+     * (0, 0 top left). Keep the defaults in step with gate_model.dart.
+     */
+    var popupX: Float
+        get() = p.getFloat("popupX", 0.5f)
+        set(v) = p.edit().putFloat("popupX", v.coerceIn(0f, 1f)).apply()
+    var popupY: Float
+        get() = p.getFloat("popupY", 0.12f)
+        set(v) = p.edit().putFloat("popupY", v.coerceIn(0f, 1f)).apply()
+
     /** The popup's colours (ARGB), from the app's theme. */
     var bannerBackground: Int
         get() = p.getInt("bannerBackground", 0xFF00796B.toInt())

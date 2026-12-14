@@ -95,9 +95,23 @@ class WindowTracker {
   }
 
   /// Shows [text] in the extension's on-screen banner, in [colors] (background, text;
-  /// ARGB) if given. False if the extension can't (not running, or an older version
-  /// without it).
-  Future<bool> banner(String text, {(int, int)? colors}) async {
+  /// ARGB) if given, centred at [position] (fractions of the main screen). False if
+  /// the extension can't (not running, or an older version without it).
+  Future<bool> banner(String text, {(int, int)? colors, (double, double)? position}) async {
+    try {
+      await _shell.callMethod(_iface, 'ShowBanner', [
+        DBusString(text),
+        DBusDict.stringVariant({
+          if (colors != null) 'background': DBusString(_css(colors.$1)),
+          if (colors != null) 'color': DBusString(_css(colors.$2)),
+          if (position != null) 'x': DBusDouble(position.$1),
+          if (position != null) 'y': DBusDouble(position.$2),
+        }),
+      ], replySignature: DBusSignature(''));
+      return true;
+    } catch (_) {
+      // An older extension (GNOME reloads it at the next login): without placing.
+    }
     if (colors != null) {
       try {
         await _shell.callMethod(_iface, 'BannerStyled', [
@@ -117,6 +131,20 @@ class WindowTracker {
       return true;
     } catch (_) {
       return false;
+    }
+  }
+
+  /// Whether the loaded extension has [method]. GNOME keeps running the extension it
+  /// loaded at login, so after an update the new code only runs after logging in
+  /// again. Null if the extension isn't running.
+  Future<bool?> supports(String method) async {
+    try {
+      final node = await _shell.introspect();
+      final iface = node.interfaces.where((i) => i.name == _iface).firstOrNull;
+      if (iface == null) return null;
+      return iface.methods.any((m) => m.name == method);
+    } catch (_) {
+      return null;
     }
   }
 
