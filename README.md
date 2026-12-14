@@ -92,8 +92,10 @@ curl -fsSL https://github.com/puzzle4286-svg/AnkiGate/releases/latest/download/i
 ```
 
 Or download `anki_gate-linux-x64.tar.gz` from Releases, unpack it and run
-`./install.sh` in the `anki_gate` folder. `bash ~/.local/share/anki_gate/install.sh
---uninstall` removes it again (your settings stay).
+`./install.sh` in the `anki_gate` folder.
+
+**Uninstall:** `bash ~/.local/share/anki_gate/install.sh --uninstall` removes AnkiGate and
+keeps your settings; add `--purge` to remove those too (settings, gate state and theme).
 
 **Updates:** when a newer release is on GitHub, a notification says so (checked shortly
 after login and twice a day), and AnkiGate offers it when you open it: **Update** installs

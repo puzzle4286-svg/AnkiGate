@@ -11,7 +11,8 @@
 # linux/packaging after tool/build_linux.sh.
 #
 # ANKIGATE_TARBALL=/path/to/anki_gate-linux-x64.tar.gz installs that file instead of
-# downloading. Uninstall with: ./install.sh --uninstall
+# downloading. Uninstall with: ./install.sh --uninstall (add --purge to also remove
+# your settings).
 set -euo pipefail
 
 repo="puzzle4286-svg/AnkiGate"
@@ -27,14 +28,37 @@ stop_gate() {
   sleep 0.5
 }
 
-if [[ "${1:-}" == "--uninstall" ]]; then
+uninstall=""
+purge=""
+for arg in "$@"; do
+  case "$arg" in
+    --uninstall) uninstall=1 ;;
+    --purge) uninstall=1 purge=1 ;;
+    *)
+      echo "Unknown option: $arg (use --uninstall, or --uninstall --purge)" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [[ -n "$uninstall" ]]; then
   stop_gate
   rm -rf "$dest"
   rm -f "$data/applications/$id.desktop" "$config/autostart/$id.daemon.desktop" \
     "$data"/icons/hicolor/*/apps/"$id".png "$data/icons/hicolor/scalable/apps/$id.svg"
   gnome-extensions disable anki-gate@puzzle4286svg.github.io 2>/dev/null || true
   rm -rf "$data/gnome-shell/extensions/anki-gate@puzzle4286svg.github.io"
-  echo "AnkiGate removed. Settings are kept in $config/anki_gate."
+  # What the user chose: gate settings, the gate's state, and the app's look (theme),
+  # which Flutter keeps under the app id.
+  kept=("$config/anki_gate" "${XDG_STATE_HOME:-$HOME/.local/state}/anki_gate" "$data/$id")
+  if [[ -n "$purge" ]]; then
+    rm -rf "${kept[@]}"
+    echo "AnkiGate removed, with its settings."
+  else
+    echo "AnkiGate removed. Your settings are kept in:"
+    printf '  %s\n' "${kept[@]}"
+    echo "Run with --uninstall --purge to remove them too."
+  fi
   exit 0
 fi
 
