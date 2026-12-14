@@ -85,8 +85,19 @@ The same app on the desktop, using Anki instead of AnkiDroid.
 [Anki](https://apps.ankiweb.net) and its
 [AnkiConnect](https://ankiweb.net/shared/info/2055492159) add-on (code `2055492159`).
 
-**Install:** download `AnkiGate-<version>-linux-x64.tar.gz` from Releases, unpack it and
-run `./install.sh` (installs for your user only; `./install.sh --uninstall` removes it).
+**Install** (for your user only, no root needed):
+
+```bash
+curl -fsSL https://github.com/puzzle4286-svg/AnkiGate/releases/latest/download/install.sh | bash
+```
+
+Or download `anki_gate-linux-x64.tar.gz` from Releases, unpack it and run
+`./install.sh` in the `anki_gate` folder. `bash ~/.local/share/anki_gate/install.sh
+--uninstall` removes it again (your settings stay).
+
+**Updates:** when a newer release is on GitHub, AnkiGate says so when it starts; **Update**
+installs it and restarts the app. Running the install command again updates too.
+
 Open AnkiGate and tap **Turn on blocking**: this starts the gate, adds it to
 your login items and, on GNOME, installs AnkiGate's small GNOME Shell extension. GNOME
 loads a new extension only at login, so **log out and back in once**; until then,
@@ -150,7 +161,13 @@ Linux (needs Flutter's Linux toolchain):
 ```
 
 This builds the app and the gate daemon (`bin/anki_gate_daemon.dart`, plain Dart) and
-packs them with `install.sh` into `build/linux/AnkiGate-<version>-linux-x64.tar.gz`.
+packs them with `install.sh` into `build/linux/dist/`: `anki_gate-linux-x64.tar.gz`, its
+`.sha256` and `install.sh`. `linux/packaging/install.sh` installs that build directly.
+
+Releasing: publish the GitHub release as before (with the APK, tag `vX.Y.Z`). The
+**Linux release** workflow (`.github/workflows/linux-release.yml`) then builds and
+attaches the Linux files, and installed copies offer the update. For an existing
+release, run the workflow by hand with its tag.
 
 The settings UI is Flutter (`lib/`). The gate itself is native Kotlin
 (`android/app/src/main/kotlin/…`): `GateService.kt` (the Accessibility service),

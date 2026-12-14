@@ -1,23 +1,21 @@
 #!/usr/bin/env bash
-# Installs AnkiGate for the current user (no root needed):
-#   ~/.local/share/anki_gate                      the app and its gate
+# Installs or updates AnkiGate for the current user (no root needed):
+#   ~/.local/share/anki_gate                      the app, its gate and this script
 #   ~/.local/share/applications/…anki_gate.desktop launcher entry
-# Run from the unpacked release folder, or from linux/packaging after tool/build_linux.sh. Uninstall with: ./install.sh --uninstall
+#
+#   curl -fsSL https://github.com/puzzle4286-svg/AnkiGate/releases/latest/download/install.sh | bash
+#
+# downloads and installs the latest release; run it again to update. AnkiGate runs the
+# installed copy itself when you press Update in the app. It also installs a release
+# you unpacked yourself (run it from that folder), or your own build when run from
+# linux/packaging after tool/build_linux.sh.
+#
+# ANKIGATE_TARBALL=/path/to/anki_gate-linux-x64.tar.gz installs that file instead of
+# downloading. Uninstall with: ./install.sh --uninstall
 set -euo pipefail
 
-here="$(cd "$(dirname "$0")" && pwd)"
-# From an unpacked release the app is in ./bundle; from the source tree (linux/packaging)
-# it is the build output of tool/build_linux.sh.
-bundle="$here/bundle"
-if [[ ! -d "$bundle" ]]; then
-  bundle="$here/../../build/linux/x64/release/bundle"
-  if [[ ! -x "$bundle/anki_gate_daemon" ]]; then
-    echo "AnkiGate isn't built yet. Run ./tool/build_linux.sh in the project folder first," >&2
-    echo "or run install.sh from an unpacked release download." >&2
-    exit 1
-  fi
-fi
-bundle="$(cd "$bundle" && pwd)"
+repo="puzzle4286-svg/AnkiGate"
+here="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
 data="${XDG_DATA_HOME:-$HOME/.local/share}"
 config="${XDG_CONFIG_HOME:-$HOME/.config}"
 dest="$data/anki_gate"
@@ -40,10 +38,65 @@ if [[ "${1:-}" == "--uninstall" ]]; then
   exit 0
 fi
 
+# Where the app to install is: an unpacked release has it in ./bundle; in the source
+# tree (linux/packaging) it is the output of tool/build_linux.sh. Otherwise (piped from
+# curl, or the copy installed in ~/.local/share/anki_gate) the latest release is
+# downloaded and its own install.sh does the rest.
+bundle=""
+if [[ -d "$here/bundle" && -z "${ANKIGATE_TARBALL:-}" ]]; then
+  bundle="$here/bundle"
+elif [[ "$here" == */linux/packaging && -z "${ANKIGATE_TARBALL:-}" ]]; then
+  bundle="$here/../../build/linux/x64/release/bundle"
+  if [[ ! -x "$bundle/anki_gate_daemon" ]]; then
+    echo "AnkiGate isn't built yet. Run ./tool/build_linux.sh in the project folder first." >&2
+    exit 1
+  fi
+fi
+
+if [[ -z "$bundle" ]]; then
+  case "$(uname -m)" in
+    x86_64 | amd64) arch=x64 ;;
+    *)
+      echo "Sorry, there is no AnkiGate download for $(uname -m) yet." >&2
+      exit 1
+      ;;
+  esac
+  name="anki_gate-linux-$arch.tar.gz"
+  mkdir -p "$data"
+  work="$(mktemp -d "$data/.anki_gate-new.XXXXXX")"
+  trap 'rm -rf "$work"' EXIT
+  if [[ -n "${ANKIGATE_TARBALL:-}" ]]; then
+    cp "$ANKIGATE_TARBALL" "$work/$name"
+  else
+    url="https://github.com/$repo/releases/latest/download"
+    echo "Downloading AnkiGate…"
+    curl -fsSL -o "$work/$name" "$url/$name"
+    curl -fsSL -o "$work/$name.sha256" "$url/$name.sha256"
+    (cd "$work" && sha256sum --quiet -c "$name.sha256") || {
+      echo "The download is damaged (checksum mismatch). Try again." >&2
+      exit 1
+    }
+  fi
+  tar -xzf "$work/$name" -C "$work"
+  if [[ ! -d "$work/anki_gate/bundle" ]]; then
+    echo "The download doesn't contain AnkiGate. Try again later." >&2
+    exit 1
+  fi
+  # The release's own installer installs its ./bundle (without the variable, it
+  # can't download again). Run as a child, not exec, so the download is cleaned up
+  # afterwards; replacing $dest, where this script may live, is safe: bash keeps
+  # reading the removed file.
+  env -u ANKIGATE_TARBALL bash "$work/anki_gate/install.sh"
+  exit $?
+fi
+
+bundle="$(cd "$bundle" && pwd)"
 stop_gate
 rm -rf "$dest"
 mkdir -p "$dest" "$data/applications" "$data/icons/hicolor/scalable/apps"
 cp -r "$bundle/." "$dest/"
+# Kept with the app, so the app can update itself by running it again.
+cp "$here/install.sh" "$dest/install.sh"
 # The icon as SVG plus a PNG per size, so it is drawn smoothly at every size.
 cp "$here/$id.svg" "$data/icons/hicolor/scalable/apps/$id.svg"
 for png in "$here"/icons/*.png; do

@@ -10,6 +10,7 @@ import 'native.dart';
 import 'schedule_dialog.dart';
 import 'settings_screen.dart';
 import 'unlock_period_dialog.dart';
+import 'update_offer.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -31,12 +32,17 @@ Future<void> main() async {
   syncBanner();
   settings.addListener(syncBanner);
   runApp(AnkiGateApp(settings: settings));
+  // Desktop: a newer release on GitHub is offered once per start.
+  offerUpdate(AnkiGateApp.messenger);
 }
 
 class AnkiGateApp extends StatelessWidget {
   const AnkiGateApp({super.key, required this.settings});
 
   final AppSettings settings;
+
+  /// For messages shown outside any one screen, like an available update.
+  static final messenger = GlobalKey<ScaffoldMessengerState>();
 
   @override
   Widget build(BuildContext context) {
@@ -46,6 +52,7 @@ class AnkiGateApp extends StatelessWidget {
         final filter = styleFilter(settings.style);
         return MaterialApp(
           title: 'AnkiGate',
+          scaffoldMessengerKey: messenger,
           debugShowCheckedModeBanner: false,
           theme: buildTheme(settings.appearance, settings.accent, style: settings.style),
           scrollBehavior: const MaterialScrollBehavior().copyWith(
