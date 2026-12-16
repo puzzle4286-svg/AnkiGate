@@ -82,6 +82,9 @@ class AnkiConnect {
   /// Opens the reviewer on the deck.
   Future<void> review(String deckName) => call('guiDeckReview', {'name': deckName});
 
+  /// Leaves the reviewer for Anki's main Decks screen.
+  Future<void> deckBrowser() => call('guiDeckBrowser');
+
   /// Answers in [deckName] (with subdecks) given at or after [sinceMs] (epoch millis),
   /// as eases (1 Again … 4 Easy), oldest first.
   Future<List<int>> answersSince(String deckName, int sinceMs) async {

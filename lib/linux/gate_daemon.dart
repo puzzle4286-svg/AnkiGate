@@ -414,6 +414,10 @@ class GateDaemon {
     }
     _endAttempt();
     _say(message);
+    // Leave the reviewer, so Anki isn't left on a card the next time it's opened.
+    try {
+      await anki.deckBrowser();
+    } catch (_) {} // Anki closed or busy; nothing to leave.
     final tracker = _tracker;
     if (_windowMode && tracker != null) {
       // Anki goes away, so the app is what's left on screen.
