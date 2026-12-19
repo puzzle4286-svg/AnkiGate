@@ -20,8 +20,8 @@ import 'window_tracker.dart';
 /// merely runs in the background is left alone.
 ///
 /// The unlock period counts from the unlock. Within it the app can be left and reopened
-/// freely; after it, leaving the app (minimizing or closing all its windows) locks it
-/// (0: as soon as it is left). Leaving Anki before you're done abandons the attempt, and
+/// freely; after it, leaving the app (focusing something else for over 30 seconds,
+/// minimizing it or closing all its windows) locks it (0: as soon as it is left). Leaving Anki before you're done abandons the attempt, and
 /// each opening of a blocked app is a fresh attempt.
 ///
 /// On GNOME without the extension loaded (it loads at the next login after installing)
@@ -51,6 +51,9 @@ class GateDaemon {
   /// this passes) not seeing them doesn't count as leaving.
   static const _unlockLaunch = Duration(seconds: 4);
 
+  /// Window mode: how long an app still counts as in use after it lost focus.
+  static const _focusGrace = Duration(seconds: 30);
+
   GateSettings _settings = GateFiles.readSettings();
   DateTime? _settingsModified;
   Map<String, DesktopApp> _apps = {};
@@ -70,6 +73,7 @@ class GateDaemon {
   DateTime? _leftAnki;
   DateTime _lastGate = DateTime.fromMillisecondsSinceEpoch(0);
   final _minimized = <String, Set<int>>{};
+  final _lastFocused = <String, int>{};
   final _procInfo = <int, ProcInfo?>{};
 
   bool _busy = false;
@@ -163,10 +167,20 @@ class GateDaemon {
       if (app != null) (byApp[app] ??= []).add(w);
     }
     _procInfo.removeWhere((pid, _) => !windows.any((w) => w.pid == pid));
-    final shown = {
-      for (final e in byApp.entries)
-        if (e.value.any((w) => !w.minimized)) e.key,
-    };
+    // An app is in use while one of its windows has focus, and for a grace period after
+    // (so a quick glance at another window doesn't count as leaving). A window left open
+    // in the background is not in use.
+    final shown = <String>{};
+    for (final e in byApp.entries) {
+      if (e.value.any((w) => w.focused && !w.minimized)) _lastFocused[e.key] = nowMs;
+      final seen = _lastFocused[e.key];
+      if (seen != null &&
+          nowMs - seen < _focusGrace.inMilliseconds &&
+          e.value.any((w) => !w.minimized)) {
+        shown.add(e.key);
+      }
+    }
+    _lastFocused.removeWhere((app, _) => !byApp.containsKey(app));
     _trackUnlocks(shown, nowMs);
 
     if (!_blockingAt(now)) {
@@ -406,6 +420,7 @@ class GateDaemon {
   /// mode).
   Future<void> _unlock(String app, String message) async {
     _unlocks[app] = _Unlock(DateTime.now().millisecondsSinceEpoch)..appeared = false;
+    _lastFocused[app] = DateTime.now().millisecondsSinceEpoch;
     for (final e in [..._frozen.entries]) {
       if (e.value == app) {
         thaw(e.key);

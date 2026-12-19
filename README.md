@@ -112,8 +112,8 @@ that is when one of its windows gets focus: started, switched to, or brought bac
 minimizing. Its windows are minimized and Anki comes up **maximized** on your deck.
 Once enough answers count, the app comes back. An app that
 just runs in the background (music, a download) is left alone. Within the unlock period
-you can leave and reopen it freely; after it, minimizing or closing all its windows
-locks it. Leave Anki before you're done and you start from zero next time.
+you can leave and reopen it freely; after it, leaving it (focusing another window for over 30 seconds, minimizing it or
+closing all its windows) locks it. Leave Anki before you're done and you start from zero next time.
 
 The extension (`linux/gnome-extension/`) only lists windows, minimizes, shows or
 maximizes the windows the gate asks for, and shows its banner; it does nothing on its own.
